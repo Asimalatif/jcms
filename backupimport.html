@@ -28,7 +28,7 @@ input[type=file]{font:inherit}
 <div class="sub" id="sum"></div>
 <div class="wrap" style="margin-top:8px"><table><thead><tr><th><input type="checkbox" id="all" checked></th><th>Teacher</th><th>Section / subject sheet</th><th>Month</th><th>Day</th><th>Lecture</th><th>Students</th><th>P</th><th>A</th><th>L</th><th>B</th><th>Marked on the phone</th><th>Problems</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p><button class="p" id="go">3. Save the selected records to the sheets</button></p>
-<div id="res" class="sub"></div></section>
+<div id="res" class="sub"></div><div id="ver" style="margin-top:12px"></div></section>
 </main>
 <script src="jcwkit.js"></script>
 <script>
@@ -93,7 +93,31 @@ function build(rows){
   $('#all').checked = true; $('#prev').style.display = '';
 }
 $('#all').onchange = e => document.querySelectorAll('.sel:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
-
+let lastSaved = [];
+async function verify(){
+  const box = $('#ver'); if(!lastSaved.length) return;
+  box.innerHTML = '<h2>4. Check in the sheet</h2><div class="sub">Reading the sheets from the server…</div>';
+  const by = {}; lastSaved.forEach(x => { (by[x.sheet] = by[x.sheet] || []).push(x); });
+  let h = '<h2>4. Check in the sheet</h2>', bad = 0;
+  for(const sheet of Object.keys(by)){
+    let d = null, err = '';
+    try{ d = await JCW.api({ action:'sheet', sheet }, 90000); if(!d || !d.ok) err = (d && d.error) || 'could not read the sheet'; }catch(e){ err = e.message || String(e); }
+    if(err){ bad++; h += '<p class="bad">' + esc(sheet) + ': ' + esc(err) + '</p>'; continue; }
+    const names = {}; (d.students || []).forEach(s => { names[s.roll] = s.name; });
+    by[sheet].forEach(x => {
+      const src = x.kind === 'mt' ? ((d.mt && d.mt.marks) || {}) : (((d.marks || {})[x.day] || {})[x.period] || {});
+      const val = v => String(v == null ? '' : v), rolls = Object.keys(x.marks);
+      const diff = rolls.filter(r => val(src[r]) !== val(x.marks[r]));
+      if(diff.length) bad++;
+      h += '<p class="' + (diff.length ? 'warn' : 'ok') + '">' + (diff.length ? '⚠ ' : '✓ ') + esc(sheet) + ' · ' + (x.kind === 'mt' ? 'monthly test' : 'day ' + x.day + ', lecture ' + x.period) + ': ' + (rolls.length - diff.length) + ' of ' + rolls.length + ' marks match the sheet.</p>';
+      h += '<details ' + (diff.length ? 'open' : '') + '><summary>Show students</summary><div class="wrap"><table><thead><tr><th>Student</th><th>Roll No</th><th>Imported</th><th>In the sheet</th><th></th></tr></thead><tbody>' +
+        rolls.map(r => { const bad1 = val(src[r]) !== val(x.marks[r]); return '<tr><td>' + esc(names[r] || '') + '</td><td>' + esc(r) + '</td><td>' + esc(val(x.marks[r]) || '(empty)') + '</td><td>' + esc(val(src[r]) || '(empty)') + '</td><td class="' + (bad1 ? 'bad' : 'ok') + '">' + (bad1 ? '✗' : '✓') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+    });
+  }
+  h += bad ? '<p class="warn">Some marks are not in the sheet yet. The server writes saves into the sheet within a minute or two, so press <b>Check again</b> after a little while.</p>' : '<p class="ok">All the imported attendance is in the college sheet.</p>';
+  h += '<button type="button" onclick="verify()">Check again</button>';
+  box.innerHTML = h;
+}
 $('#go').onclick = async () => {
   const pick = [...document.querySelectorAll('.sel:checked')].map(c => recs[Number(c.dataset.i)]);
   if(!pick.length) return alert('Select at least one record.');
@@ -112,5 +136,6 @@ $('#go').onclick = async () => {
       '<br>A record that the server already has with a newer time is kept as it is. Check the sheet to be sure.';
   }catch(err){ res.innerHTML = '<span class="bad">' + esc(err.message || err) + '</span> ' + saved + ' record(s) were saved before the problem. It is safe to import the same file again.'; }
   $('#go').disabled = false;
+  lastSaved = pick.filter(x => !failed.some(f => f.id === x.id)); if(lastSaved.length) setTimeout(verify, 1500);
 };
 </script></body></html>
