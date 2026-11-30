@@ -2006,6 +2006,7 @@ function updateBadge(){
 }
 function oldestAge(){ const t = queue.map(q => Number(q.ts)).filter(Boolean); return t.length ? (Date.now() - Math.min(...t)) / 36e5 : 0; }
 const ageTxt = h => h >= 48 ? Math.floor(h / 24) + ' days' : h >= 24 ? '1 day' : Math.floor(h) + ' h';
+  function updateStatus(){
   const chip = $('#statusChip'), txt = $('#statusTxt'); if(!chip) return;
   const on = navigator.onLine, busy = syncing || refreshing || repBusy, pend = queue.length + rq.length;
     const stale = oldestAge() >= 24;
