@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JCMS · Import teacher backup</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--br:#6B3423;--bg:#FBF3F1;--line:#E7B7AE;--soft:#FBEDEA;--tx:#2a1a14;--mu:#7c6159}
+*{box-sizing:border-box}body{margin:0;font:14.5px/1.5 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:linear-gradient(90deg,#5a2a1b,#8a4a32);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0}header small{display:block;font-size:12.5px;opacity:.85;font-weight:400}
+header a{margin-left:auto;color:#fff;border:1.5px solid #fff;border-radius:999px;padding:5px 12px;text-decoration:none;font-weight:700;font-size:13px}
+main{max-width:1050px;margin:0 auto;padding:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+h2{font-size:16px;margin:0 0 6px;color:var(--br)}.sub{color:var(--mu);font-size:13px}
+button{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--soft);color:var(--br);border-radius:10px;padding:8px 14px;cursor:pointer;margin:2px 4px 2px 0}
+button.p{background:var(--br);color:#fff;border-color:var(--br)}button:disabled{opacity:.5;cursor:default}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #f1dcd7;vertical-align:top}th{background:var(--soft)}
+.ok{color:#1b5e20;font-weight:700}.warn{color:#a35a00;font-weight:700}.bad{color:#b00020;font-weight:700}
+.wrap{max-height:520px;overflow:auto;border:1px solid #f1dcd7;border-radius:10px}
+input[type=file]{font:inherit}
+</style></head><body>
+<header><div><h1>Import teacher backup<small>JCMS · attendance a teacher's phone could not send</small></h1></div><a href="./">Open the app</a></header>
+<main>
+<section class="card"><h2>1. Choose the file</h2>
+<div class="sub">The teacher taps <b>Send backup file</b> in the app's Sync box and sends you the file (.csv). Excel (.xlsx) also works if you saved it from Excel without changing the columns. Do not type or edit marks in the file.</div>
+<p><input type="file" id="f" accept=".csv,.xlsx,.xls"></p>
+<div id="msg" class="sub"></div></section>
+<section class="card" id="prev" style="display:none"><h2>2. Check the preview</h2>
+<div class="sub" id="sum"></div>
+<div class="wrap" style="margin-top:8px"><table><thead><tr><th><input type="checkbox" id="all" checked></th><th>Teacher</th><th>Section / subject sheet</th><th>Month</th><th>Day</th><th>Lecture</th><th>Students</th><th>P</th><th>A</th><th>L</th><th>B</th><th>Marked on the phone</th><th>Problems</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p><button class="p" id="go">3. Save the selected records to the sheets</button></p>
+<div id="res" class="sub"></div></section>
+</main>
+<script src="jcwkit.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const OK = ['P','A','L','B'];
+let recs = [];
+
+$('#f').onchange = async e => {
+  const file = e.target.files[0]; if(!file) return;
+  $('#msg').textContent = 'Reading…'; $('#prev').style.display = 'none'; $('#res').textContent = '';
+  try{
+    let rows;
+    if(/\.csv$/i.test(file.name)) rows = csvRows(await file.text());
+    else { await JCW.xlsxLib(); const wb = XLSX.read(await file.arrayBuffer(), { type:'array' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false }); }
+    if(!rows.length || !('JCMS-BACKUP-v1' in rows[0])) throw new Error('This is not a JCMS backup file. Ask the teacher to use Send backup file in the app.');
+    build(rows);
+  }catch(err){ $('#msg').innerHTML = '<span class="bad">' + esc(err.message || err) + '</span>'; }
+};
+
+/** small CSV reader (quotes, commas and line breaks inside quotes), first line = column names */
+function csvRows(t){
+  t = t.replace(/^\ufeff/, ''); const out = []; let row = [], f = '', q = false;
+  for(let i = 0; i < t.length; i++){
+    const c = t[i];
+    if(q){ if(c === '"'){ if(t[i + 1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if(c === '"') q = true;
+    else if(c === ','){ row.push(f); f = ''; }
+    else if(c === '\n' || c === '\r'){ if(c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; if(row.length > 1 || row[0] !== '') out.push(row); row = []; }
+    else f += c;
+  }
+  if(f !== '' || row.length){ row.push(f); out.push(row); }
+  const head = out.shift() || [];
+  return out.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] == null ? '' : r[i]])));
+}
+function build(rows){
+  const by = new Map();
+  rows.forEach(r => {
+    const id = String(r.id || '').trim(); if(!id) return;
+    let x = by.get(id);
+    if(!x){ x = { id, kind:r.kind === 'mt' ? 'mt' : 'att', teacher:r.teacher, user:r.user, sheet:String(r.sheet || '').trim(), month:r.month, day:parseInt(r.day, 10), period:parseInt(r.period, 10) || 1,
+      marks:{}, ts:Date.parse(r.saved_at) || 0, problems:[] }; if(x.kind === 'mt') x.total = Number(r.total) || 0; by.set(id, x); }
+    if(String(r.note || '') !== '') x.note = String(r.note);
+    const roll = String(r.roll || '').trim(), mk = String(r.mark == null ? '' : r.mark).trim();
+    if(roll){ x.marks[roll] = x.kind === 'mt' ? (mk === '' ? '' : (isNaN(Number(mk)) ? mk.toUpperCase() : Number(mk))) : mk.toUpperCase(); }
+  });
+  recs = [...by.values()];
+  recs.forEach(x => {
+    if(!x.sheet) x.problems.push('no sheet name');
+    if(x.kind === 'att' && !(x.day >= 1 && x.day <= 31)) x.problems.push('bad day');
+    if(!x.ts) x.problems.push('no saved time');
+    if(x.kind === 'att') Object.keys(x.marks).forEach(r => { if(x.marks[r] !== '' && !OK.includes(x.marks[r])) x.problems.push('mark "' + x.marks[r] + '" for ' + r); });
+    if(!Object.keys(x.marks).length && x.note === undefined) x.problems.push('empty');
+  });
+  const bad = recs.filter(x => x.problems.length).length;
+  $('#msg').innerHTML = '<span class="ok">File read.</span>';
+  $('#sum').textContent = recs.length + ' record(s) from ' + [...new Set(recs.map(x => x.teacher))].join(', ') + '. Records with a problem are not selected and will not be saved.' + (bad ? ' (' + bad + ' with problems)' : '');
+  $('#rows').innerHTML = recs.map((x, i) => {
+    const c = { P:0, A:0, L:0, B:0 }; Object.values(x.marks).forEach(m => { if(c[m] != null) c[m]++; });
+    return '<tr><td><input type="checkbox" class="sel" data-i="' + i + '" ' + (x.problems.length ? 'disabled' : 'checked') + '></td><td>' + esc(x.teacher) + '</td><td>' + esc(x.sheet) + (x.kind === 'mt' ? ' (monthly test)' : '') + '</td><td>' + esc(x.month) + '</td><td>' + (x.kind === 'mt' ? '' : x.day) + '</td><td>' + (x.kind === 'mt' ? '' : x.period) + '</td><td>' + Object.keys(x.marks).length + '</td><td>' + c.P + '</td><td>' + c.A + '</td><td>' + c.L + '</td><td>' + c.B + '</td><td>' + esc(x.ts ? new Date(x.ts).toLocaleString() : '') + '</td><td class="bad">' + esc(x.problems.join('; ')) + '</td></tr>';
+  }).join('');
+  $('#all').checked = true; $('#prev').style.display = '';
+}
+$('#all').onchange = e => document.querySelectorAll('.sel:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
+
+$('#go').onclick = async () => {
+  const pick = [...document.querySelectorAll('.sel:checked')].map(c => recs[Number(c.dataset.i)]);
+  if(!pick.length) return alert('Select at least one record.');
+  if(!confirm('Save ' + pick.length + ' record(s) into the attendance sheets?')) return;
+  $('#go').disabled = true; const res = $('#res'); let saved = 0; const failed = [];
+  try{
+    for(let i = 0; i < pick.length; i += 10){
+      res.textContent = 'Saving ' + Math.min(i + 10, pick.length) + ' of ' + pick.length + '…';
+      const batch = pick.slice(i, i + 10).map(x => { const o = { id:x.id, sheet:x.sheet, marks:x.marks, ts:x.ts, imported:true, importedBy:JCW.user() };
+        if(x.kind === 'mt'){ o.kind = 'mt'; o.total = x.total; } else { o.day = x.day; o.period = x.period; } if(x.note !== undefined) o.note = x.note; return o; });
+      const r = await JCW.api({ action:'save', records:batch }, 120000);
+      saved += (r.saved || []).length; (r.failed || []).forEach(f => failed.push(f));
+    }
+    res.innerHTML = '<span class="' + (failed.length ? 'warn' : 'ok') + '">' + saved + ' record(s) saved.' + (failed.length ? ' ' + failed.length + ' not saved:' : '') + '</span>' +
+      (failed.length ? '<ul>' + failed.map(f => '<li>' + esc(f.id) + ': ' + esc(f.error) + '</li>').join('') + '</ul>' : '') +
+      '<br>A record that the server already has with a newer time is kept as it is. Check the sheet to be sure.';
+  }catch(err){ res.innerHTML = '<span class="bad">' + esc(err.message || err) + '</span> ' + saved + ' record(s) were saved before the problem. It is safe to import the same file again.'; }
+  $('#go').disabled = false;
+};
+</script></body></html>
