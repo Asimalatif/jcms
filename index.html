@@ -1925,10 +1925,10 @@ function openSync(){
     ${queue.length ? queue.map(q => `<div class="q"><div><b>${esc(q.sheet)}</b>, ${q.kind === 'mt' ? 'monthly test' : 'day ' + q.day + ', period ' + (q.period || 1)}<small>${Object.keys(q.marks).length} students${q.note !== undefined ? ' + note' : ''} waiting</small>${q.error ? `<small class="bad">${esc(q.error)}</small>` : ''}</div><button class="btn small danger" data-discard="${esc(q.id)}">Discard</button></div>`).join('') : '<div class="q"><div>Nothing is waiting to sync. Everything is in the sheet.</div></div>'}
     ${lastError && (queue.length || rq.length) ? `<div class="diag">${esc(lastError)}</div>` : ''}
     ${oldestAge() >= 24 ? `<div class="diag"><b>Waiting for ${ageTxt(oldestAge())}.</b> This attendance has NOT reached the college server. Tap Sync now. If it still fails, tap Send backup file and send the file to the admin on WhatsApp.</div>` : ''}<div class="acts"><button class="btn small primary grow" id="syncNow">Sync now</button><button class="btn small grow" id="repBtn">My reports${rq.length ? ' (' + rq.length + ' waiting)' : ''}</button></div>
-    <div class="acts"><button class="btn small grow" id="bkBtn">Send backup file</button></div><div class="acts"><button class="btn small grow" id="pwBtn">Change password</button></div>
+    <div class="acts"><button class="btn small grow" id="bkBtn">Send backup file</button><button class="btn small grow" id="bkDl">Download backup file</button></div><div class="acts"><button class="btn small grow" id="pwBtn">Change password</button></div>
     <div class="acts"><button class="btn small danger grow" id="signOutBtn">Sign out</button><button class="btn small grow" id="closeDlg">Close</button></div>`;
   dlg.showModal();
-  $('#closeDlg').onclick = () => dlg.close(); $('#pwBtn').onclick = openPassword; $('#repBtn').onclick = openMyReports; $('#bkBtn').onclick = () => { dlg.close(); exportBackup(); };
+  $('#closeDlg').onclick = () => dlg.close(); $('#pwBtn').onclick = openPassword; $('#repBtn').onclick = openMyReports; $('#bkBtn').onclick = () => { dlg.close(); exportBackup(); };$('#bkDl').onclick = () => { dlg.close(); exportBackup(true); };
   $('#signOutBtn').onclick = () => { dlg.close(); signOut(); };
   $('#syncNow').onclick = async () => {
     dlg.close(); toast('Syncing...'); rq.forEach(x => { delete x.error; }); store.set('rq', rq); syncReports(); await absorbBg(); const ok = await syncQueue();
@@ -1937,7 +1937,7 @@ function openSync(){
   };
   dlg.querySelectorAll('[data-discard]').forEach(b => b.onclick = () => { queue = queue.filter(x => x.id !== b.dataset.discard); store.set('queue', queue); dlg.close(); loadDraft(); renderMain(); });
 }
-  async function exportBackup(){
+  async function exportBackup(dl){
   if(!queue.length) return toast('Nothing is waiting on this phone. Everything is already in the sheet.');
   const q2 = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"', rows = [['JCMS-BACKUP-v1','id','kind','teacher','user','sheet','month','day','period','roll','student','mark','total','saved_at','note']];
   queue.forEach(q => {
@@ -1952,7 +1952,7 @@ function openSync(){
   const name = 'JCMS-backup-' + (user || 'teacher') + '-' + t.getFullYear() + pad(t.getMonth() + 1) + pad(t.getDate()) + '-' + pad(t.getHours()) + pad(t.getMinutes()) + '.csv';
   const file = new File([csv], name, { type:'text/csv' });
   try{
-    if(navigator.canShare && navigator.canShare({ files:[file] })){ await navigator.share({ files:[file], title:'JCMS attendance backup', text:'Attendance waiting on my phone (' + queue.length + ' record(s)). Please import it in JCMS.' }); return; }
+    if(!dl && navigator.canShare && navigator.canShare({ files:[file] })){ await navigator.share({ files:[file], title:'JCMS attendance backup', text:'Attendance waiting on my phone (' + queue.length + ' record(s)). Please import it in JCMS.' }); return; }
   }catch(e){ if(e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   toast('Backup file saved: ' + name + '. Send it to the admin.');
