@@ -4303,7 +4303,7 @@ const needed = (p, d, t) => { if(!d) return 0; const x = Math.ceil((t * d - 100 
 const allLabel = () => scope === 'all' ? 'Whole college' : scope === 'dept' ? 'My department' : 'All my sections';
 /* kind: att = attendance summary, daily = daily register, tests = test results, short = shortage
    who:  stu = one student, sec = one section, all = all sections in your scope */
-let rp = { kind:'att', who:'stu', cls:'', sub:'', roll:'', name:'', scls:'', from:'SEPT', to:SEAS[seasNow()], below:LOW, grp:'' };
+let rp = { kind:'att', who:'stu', cls:'', sub:'', roll:'', name:'', scls:'', from:'SEPT', to:SEAS[seasNow()], below:LOW, mt:true, grp:''};
 let rpBusy = false, rpFound = [], rpFindT = 0; const rpStu = {}, rpCache = {};
 
 function rpSections(){
@@ -4596,6 +4596,11 @@ function classTable(doc, S, q, Y, label){
     let P2 = 0, D2 = 0, L2 = 0; S.forEach(s => { P2 += q.lv ? s.pL || 0 : s.p; D2 += s.d; L2 += s.lv || 0; });
     body.push(['', '', 'Class average'].concat(subs.map(avg), slots.map(() => ''), [q.lv && L2 ? String(L2) : '', D2 ? pct2(P2, D2) + '%' : '-'], subs.map(tavg), slots.map(() => ''), ['']));
   }
+  if(q.mt === false){   // no monthly tests: drop the teal test columns
+    const keep = types.map(t => t !== 'mt' && t !== 'tp'), pick = r => r.filter((_, i) => keep[i]);
+    head = head.length > 1 ? [head[0].slice(0, -1), pick(head[1])] : [pick(head[0])];
+    body = body.map(pick); types.splice(0, types.length, ...types.filter((_, i) => keep[i]));
+  }
   const n = body.length;
   const tst = new Set(types.map((t, i) => t === 'mt' || t === 'tp' ? i : -1).filter(i => i >= 0)), tst0 = tst.size ? Math.min(...tst) : -1;   // v8.25 test columns
   const p0 = doc.internal.getNumberOfPages();
@@ -4636,11 +4641,9 @@ function classBoxes(doc, Y, S, q){
   return P.statBoxes(doc, Y, [{ l:'Students', v:k.n },
     { l:q.lv ? 'Class attendance (with leaves)' : 'Class attendance', v:k.pct == null ? '-' : k.pct + '%', c:k.pct != null && k.pct < q.below ? C.RED : C.GREEN, bg:k.pct != null && k.pct < q.below ? C.REDBG : C.GREENBG },
     { l:'Students below ' + q.below + '%', v:k.short, c:k.short ? C.RED : C.INK, bg:k.short ? C.REDBG : C.SOFT },
-    { l:'Monthly tests', v:k.tp == null ? '-' : k.tp + '%' }]) + 4;
+    ].concat(q.mt === false ? [] : [{ l:'Monthly tests', v:k.tp == null ? '-' : k.tp + '%' }])) + 4;
 }
-const classLegend = (q, S) => 'Attendance % = lectures attended / lectures held from ' + rangeTxt(q) + '. Only P counts. Red = below ' + q.below + '% (tests: below 50% or A = absent; a test cell shows A when she missed every test, "(A×2)" when she missed 2 of them; a missed test counts as 0 in the %). "left" = student changed subject.' +
-  (q.lv ? ' Leaves = approved leave days (Leave In-Charge); Overall % (with leaves) adds each month\'s leave days to the lectures attended in every subject held that month, never more than the lectures held.' : '') +
-  ' Monthly tests from the "<Month> - MONTHLY TEST" workbooks.' +
+const classLegend = (q, S) => 'Attendance % = lectures attended / lectures held from ' + rangeTxt(q) + '. Only P counts. Red = below ' + q.below + '%' + (q.mt === false ? '.' : ' (tests: below 50% or A = absent; a test cell shows A when she missed every test, "(A×2)" when she missed 2 of them; a missed test counts as 0 in the %).') + ' "left" = student changed subject.' +
   (S && S.some(s => /optional/i.test(s.cls) || Object.values(s.subs).some(g => g.opt)) ? ' Opt. 1, 2, 3 = the student\'s own optional subjects (short name, then attended / held or marks); her compulsory and optional subjects are in one row.' : '') +
   (S && S.some(s => s.tr) ? ' N/R (blue) = not received: the subject is hers in the strength sheet (SUB1–SUB7) but no attendance (or no monthly test marks) came in for it. Students in the Left Students list are not shown.' : '');
 function classPdf(S, q){
@@ -4674,8 +4677,8 @@ function multiClassPdf(S, q, title){
   const rolls = [...new Set(S.map(s => s.roll))];
   Y = classBoxes(doc, Y, rolls.length < S.length ? rolls.flatMap(r => oneStudent(S, r)) : S, q);
   const sum = secs.map(c => { const k = classStats(S.filter(s => s.cls === c), q); return { c, k }; });
-  P.table(doc, { startY:Y, head:[['#', 'Section', 'Students', 'Attendance %', 'Students below ' + q.below + '%', 'Monthly tests %']],
-    body:sum.map((x, i) => [opt(x.c) ? '–' : i + 1, opt(x.c) ? x.c + ' (A + B together, not a separate section)' : x.c, x.k.n, x.k.pct == null ? '-' : x.k.pct + '%', x.k.short, x.k.tp == null ? '-' : x.k.tp + '%']),
+  P.table(doc, { startY:Y, head:[['#', 'Section', 'Students', 'Attendance %', 'Students below ' + q.below + '%'].concat(q.mt === false ? [] : ['Monthly tests %'])],
+    body:sum.map((x, i) => [opt(x.c) ? '–' : i + 1, opt(x.c) ? x.c + ' (A + B together, not a separate section)' : x.c, x.k.n, x.k.pct == null ? '-' : x.k.pct + '%',x.k.short].concat(q.mt === false ? [] : [x.k.tp == null ? '-' : x.k.tp + '%'])),
     columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 2:{ halign:'center' }, 3:{ halign:'center' }, 4:{ halign:'center' }, 5:{ halign:'center' } },
     didParseCell:h => { if(h.section !== 'body') return; const k = sum[h.row.index].k;
       if(h.column.index === 3 && k.pct != null && k.pct < q.below) redCell(h, C);
@@ -4917,7 +4920,7 @@ async function rpCreate(kind, preset){
       const ox = await getRows({ from:fq.from, to:fq.to, cls:fa[1] + ' Optional Subjects' });
       rows = rows.concat(ox.map(r => Object.assign({}, r, { st:r.st.filter(x => mine.has(rkey(x[0]))) })).filter(r => r.st.length)); }catch(e){} }
     toast('Reading the monthly test workbooks…');
-    rows = await addMtMarks(rows, fa ? Object.assign({}, fq, { rolls:mine }) : fq);
+    if(q.mt !== false) rows = await addMtMarks(rows, fa ? Object.assign({}, fq, { rolls:mine }) : fq);
     const T = q.type === 'student' ? null : await trData();          // v8.23 students in "Left Students" are not in the reports
     if(T && T.left.size) rows = rows.map(r => Object.assign({}, r, { st:r.st.filter(x => !T.left.has(rkey(x[0]))) })).filter(r => r.st.length);
     if(!rows.length) throw new Error('No attendance found for this choice (only left students).');
@@ -5009,7 +5012,7 @@ function renderReports(){
     h += fld('Section', `<select id="rpCls" aria-label="Section">${secs.map(c => `<option ${c === rp.cls ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`);
     h += fld('Subject', `<select id="rpSub" aria-label="Subject"><option value="">All subjects</option>${subs.map(x => `<option value="${esc(x)}" ${x === rp.sub ? 'selected' : ''}>${esc(titleCase(x))}</option>`).join('')}</select>`);
   }
-  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="1" max="100" value="${rp.below}">`) : ''}</div></div>`;
+  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' || rp.kind === 'att' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="0" max="100" value="${rp.below}">`) : ''}</div>${rp.kind === 'att' && rp.who !== 'stu' ? `<label class="ckrow"><input type="checkbox" id="rpMt" ${rp.mt ? 'checked' : ''}> Include monthly tests in the report</label>` : ''}</div>`;
   const second = rp.who !== 'stu' && rp.kind === 'att' ? 'One page per student'
     : rp.who !== 'stu' && rp.kind === 'tests' ? 'Result card of every student' : '';
   const csv = rp.kind === 'att' || rp.kind === 'short';
@@ -7408,13 +7411,14 @@ document.addEventListener('input', ev => {
   if(t.id === 'rpQ') return rpSearch(t.value);
   if(t.id === 'fq'){ fr.q = t.value; return refreshFree(); }
   if(t.id === 'cq'){ ctQ = t.value; return refreshCts(); }
-  if(t.id === 'rpBelow'){ const v = Math.round(Number(t.value)); if(v >= 1 && v <= 100) rp.below = v; return; }
+  if(t.id === 'rpBelow'){ const v = Math.round(Number(t.value)); if(t.value !== '' && v >= 0 && v <= 100) rp.below = v; return; }
 });
 document.addEventListener('change', ev => {
   const t = ev.target; if(!t) return;
   if(t.dataset && t.dataset.xlr != null){ if(t.checked) delete leftSel.off[t.dataset.xlr]; else leftSel.off[t.dataset.xlr] = 1; const n = leftSel.list.filter(x => !leftSel.off[x.roll]).length, b = $q('#xLmGo'); if(b){ b.textContent = 'Move ' + n + ' student' + (n === 1 ? '' : 's'); b.disabled = !n || leftSel.formula; } return; }
   if(t.id === 'adept'){ aF.dept = t.value; return refreshABody(); }
   if(t.id === 'fdept'){ fr.dept = t.value; return refreshFree(); }
+  if(t.id === 'rpMt'){ rp.mt = t.checked; return; }
   if(t.id === 'wrMon'){ wr.mon = t.value; store.set('wr', wr); return; }
   if(t.id === 'tpMon'){ tp.mon = t.value; store.set('tp', tp); return; }
   if(t.id === 'tpN'){ tp.n = Number(t.value) || 3; store.set('tp', tp); return; }
