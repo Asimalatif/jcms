@@ -4898,6 +4898,23 @@ function oneStudent(S, roll){
   m.ms = live.reduce((a, g) => a + g.ms, 0); m.mtT = live.reduce((a, g) => a + g.mtT, 0); m.tp = m.mtT ? pct2(m.ms, m.mtT) : null;
   return [m];
 }
+/** a student shifted to another section: all her months go to her LATEST section */
+function moveToLatest(S){
+  const real = s => !s.guest && !/optional/i.test(s.cls);
+  const lastM = s => { let m = -1, d = 0; Object.values(s.subs).forEach(g => Object.keys(g.months).forEach(t => { const x = g.months[t]; if(x.off || !x.d) return; const i = SEAS.indexOf(t); if(i > m){ m = i; d = 0; } if(i === m) d += x.d; })); return { m, d }; };
+  const by = {}; S.forEach(s => { if(real(s)) (by[s.roll] = by[s.roll] || []).push(s); });
+  const drop = new Set();
+  Object.keys(by).forEach(r => { const L = by[r]; if(L.length < 2) return;
+    const best = L.map(s => ({ s, l:lastM(s) })).sort((a, b) => b.l.m - a.l.m || b.l.d - a.l.d)[0].s;
+    L.forEach(s => { if(s === best) return;
+      Object.keys(s.subs).forEach(k => { const g = s.subs[k], ms = {};
+        Object.keys(g.months).forEach(t => { if(!g.months[t].off) ms[t] = g.months[t]; });
+        if(!Object.keys(ms).length) return;
+        addSub(best, k, Object.assign({}, g, { months:ms, off:false })); });
+      drop.add(s); });
+    sumStu(best); });
+  return S.filter(s => !drop.has(s));
+}
 async function rpCreate(kind, preset){
   const q = Object.assign({}, rp, preset || {});
   if(q.type === 'student' && !q.roll) return toast('Choose a student first.');
@@ -4925,6 +4942,7 @@ async function rpCreate(kind, preset){
     if(T && T.left.size) rows = rows.map(r => Object.assign({}, r, { st:r.st.filter(x => !T.left.has(rkey(x[0]))) })).filter(r => r.st.length);
     if(!rows.length) throw new Error('No attendance found for this choice (only left students).');
     let S = aggregate(rows);
+   if(q.type === 'college') S = moveToLatest(S);
     if(q.type === 'class' || q.type === 'college'){ S = joinOptional(S); addTrSubjects(S, T); }
     if(q.type === 'class' || q.type === 'college'){ toast('Reading approved leaves…'); q.lv = await addLeaves(S, q); }
     if(kind === 'csv'){
