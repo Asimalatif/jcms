@@ -7962,17 +7962,22 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
     .concat(useLv ? [{ l:'Approved leave days', v:LT, c:LT ? C.AMB : C.INK, bg:LT ? C.AMBBG : C.SOFT }] : [],
     [{ l:'Subjects below ' + LOW + '%' + (useLv ? ' after leaves' : ''), v:short, c:short ? C.RED : C.INK, bg:short ? C.REDBG : C.SOFT }])) + 3;
   const lvHead = useLv ? [{ content:'WITH LEAVES', colSpan:2 }] : [];
-  const head = [[{ content:'Subject', rowSpan:2 }, { content:'Teacher', rowSpan:2 }].concat(mons.map(t => ({ content:monName(t), colSpan:2 })), [{ content:'SESSION', colSpan:2 }], lvHead, [{ content:'Status', rowSpan:2 }]),
-    mons.flatMap(() => ['Present / Held', '%']).concat(['Present / Held', '%'], useLv ? ['Present + Leave / Held', '%'] : [])];
+
+    const PH = useLv ? 'Present + Leave / Held' : 'Present / Held';
+  const head = [[{ content:'Subject', rowSpan:2 }, { content:'Teacher', rowSpan:2 }].concat(mons.map(t => ({ content:monName(t), colSpan:2 })), [{ content:useLv ? 'SESSION (WITH LEAVES)' : 'SESSION', colSpan:2 }], [{ content:'Status', rowSpan:2 }]),
+    mons.flatMap(() => [PH, '%']).concat([PH, '%'])];
   const stat = p => p == null ? '' : p < LOW ? 'SHORTAGE' : 'OK';
+    const plus = (p, pl) => p + (pl > p ? '+' + (pl - p) : '');
   const body = subs.map(g => [titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
-    mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const add = (useLv && m.d && lv[t]) ? Math.min(m.d, m.p + lv[t]) - m.p : 0; return [m.p + (add > 0 ? '+' + add : '') + ' / ' + m.d, m.d ? pct1(m.p, m.d) : '-']; }),
-    g.off ? ['', ''].concat(useLv ? ['', ''] : [], ['Left subject'])
-      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct].concat(useLv ? [g.p + (g.pL > g.p ? '+' + (g.pL - g.p) : '') + ' / ' + g.d, g.pctL == null ? '-' : g.pctL] : [], [stat(useLv ? g.pctL : g.pct)])));
-  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), [LT ? String(LT) : '-', '', LT ? 'added to every subject' : '', '', '']));
-  body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; } }); return d ? [p + ' / ' + d, pct1(p, d)] : ['-', '']; }),
-    [gP + ' / ' + gD, gp == null ? '-' : gp].concat(useLv ? [gP + (gPL > gP ? '+' + (gPL - gP) : '') + ' / ' + gD, gpL == null ? '-' : gpL] : [], [short ? short + ' short' : 'OK'])));
-  const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2); if(useLv) pctCols.add(5 + mons.length * 2);
+    mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
+    g.off ? ['', '', 'Left subject']
+      : useLv ? [plus(g.p, g.pL) + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
+      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]));
+  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), [LT ? String(LT) : '-', '', LT ? 'in every subject' : '']));
+  body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
+    useLv ? [plus(gP, gPL) + ' / ' + gD, gpL == null ? '-' : gpL, short ? short + ' short' : 'OK']
+      : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']));
+  const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
   P.table(doc, { startY:Y, margin:{ top:P.TOP, left:10, right:10, bottom:16 },
     styles:{ font:'helvetica', fontSize:8, cellPadding:subs.length > 6 ? 1.05 : 1.4, lineColor:C.LINE, lineWidth:0.15, textColor:C.INK, valign:'middle', halign:'center' },
@@ -7982,7 +7987,7 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
       const v = String(h.cell.raw == null ? '' : h.cell.raw), last = h.row.index === body.length - 1;
       if(last){ h.cell.styles.fontStyle = 'bold'; h.cell.styles.fillColor = [234, 238, 246]; }
       if(h.row.index === lvRow){ h.cell.styles.fillColor = C.AMBBG; h.cell.styles.textColor = C.AMB; h.cell.styles.fontStyle = 'bold'; return; }
-      if(useLv && h.column.index >= 4 + mons.length * 2 && h.column.index <= 5 + mons.length * 2 && !last) h.cell.styles.fillColor = [236, 246, 240];
+      if(useLv && h.column.index >= 2 + mons.length * 2 && h.column.index <= 3 + mons.length * 2 && !last) h.cell.styles.fillColor = [236, 246, 240];
       if(pctCols.has(h.column.index) && v !== '' && v !== '-' && Number(v) < LOW){ h.cell.styles.textColor = C.RED; h.cell.styles.fillColor = C.REDBG; h.cell.styles.fontStyle = 'bold'; }
       if(/SHORTAGE|short$/.test(v)){ h.cell.styles.textColor = C.RED; h.cell.styles.fontStyle = 'bold'; }
       if(v === 'OK') h.cell.styles.textColor = C.GREEN;
@@ -7990,7 +7995,7 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
     } });
   Y = doc.lastAutoTable.finalY + 3;
   Y = P.smallNote(doc, Y, 'Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + LOW + '%.' +
-    (useLv ? ' With leaves: each month\'s approved leave days (Leave In-Charge) are added to the lectures attended in every subject held that month, never more than the lectures held; Status uses this figure.' : '') +
+    (useLv ? ' Figures are shown as present+leave / held (e.g. 10+6 / 16 = 10 attended plus 6 approved leave days, out of 16 held). Each month\'s approved leave days (Leave In-Charge) are added to the lectures attended in every subject held that month, never more than the lectures held; all percentages and Status include leaves.' : '') +
     (scope() ? '' : ' Only the subjects taught by ' + (teacher || user) + ' are included.'));
   sigsFit(doc, Y, ['Class In-charge', 'HOD', 'Principal']);
 }
