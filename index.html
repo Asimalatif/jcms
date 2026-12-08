@@ -7966,12 +7966,12 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
     mons.flatMap(() => ['Present / Held', '%']).concat(['Present / Held', '%'], useLv ? ['Present + Leave / Held', '%'] : [])];
   const stat = p => p == null ? '' : p < LOW ? 'SHORTAGE' : 'OK';
   const body = subs.map(g => [titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
-    mons.flatMap(t => { const m = g.months[t]; return !m ? ['-', ''] : m.off ? ['left', ''] : [m.p + ' / ' + m.d, m.d ? pct1(m.p, m.d) : '-']; }),
+    mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const add = (useLv && m.d && lv[t]) ? Math.min(m.d, m.p + lv[t]) - m.p : 0; return [m.p + (add > 0 ? '+' + add : '') + ' / ' + m.d, m.d ? pct1(m.p, m.d) : '-']; }),
     g.off ? ['', ''].concat(useLv ? ['', ''] : [], ['Left subject'])
-      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct].concat(useLv ? [g.pL + ' / ' + g.d, g.pctL == null ? '-' : g.pctL] : [], [stat(useLv ? g.pctL : g.pct)])));
+      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct].concat(useLv ? [g.p + (g.pL > g.p ? '+' + (g.pL - g.p) : '') + ' / ' + g.d, g.pctL == null ? '-' : g.pctL] : [], [stat(useLv ? g.pctL : g.pct)])));
   if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), [LT ? String(LT) : '-', '', LT ? 'added to every subject' : '', '', '']));
   body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; } }); return d ? [p + ' / ' + d, pct1(p, d)] : ['-', '']; }),
-    [gP + ' / ' + gD, gp == null ? '-' : gp].concat(useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL] : [], [short ? short + ' short' : 'OK'])));
+    [gP + ' / ' + gD, gp == null ? '-' : gp].concat(useLv ? [gP + (gPL > gP ? '+' + (gPL - gP) : '') + ' / ' + gD, gpL == null ? '-' : gpL] : [], [short ? short + ' short' : 'OK'])));
   const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2); if(useLv) pctCols.add(5 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
   P.table(doc, { startY:Y, margin:{ top:P.TOP, left:10, right:10, bottom:16 },
