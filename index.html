@@ -7971,11 +7971,11 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
   const body = subs.map(g => [titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
     mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
     g.off ? ['', '', 'Left subject']
-      : useLv ? [plus(g.p, g.pL) + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
+      : useLv ? [g.pL + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
       : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]));
-  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), [LT ? String(LT) : '-', '', LT ? 'in every subject' : '']));
+  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? 'in every subject' : '']));
   body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
-    useLv ? [plus(gP, gPL) + ' / ' + gD, gpL == null ? '-' : gpL, short ? short + ' short' : 'OK']
+    useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= LOW ? 'No fine' : 'Fine']
       : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']));
   const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
@@ -7989,8 +7989,8 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
       if(h.row.index === lvRow){ h.cell.styles.fillColor = C.AMBBG; h.cell.styles.textColor = C.AMB; h.cell.styles.fontStyle = 'bold'; return; }
       if(useLv && h.column.index >= 2 + mons.length * 2 && h.column.index <= 3 + mons.length * 2 && !last) h.cell.styles.fillColor = [236, 246, 240];
       if(pctCols.has(h.column.index) && v !== '' && v !== '-' && Number(v) < LOW){ h.cell.styles.textColor = C.RED; h.cell.styles.fillColor = C.REDBG; h.cell.styles.fontStyle = 'bold'; }
-      if(/SHORTAGE|short$/.test(v)){ h.cell.styles.textColor = C.RED; h.cell.styles.fontStyle = 'bold'; }
-      if(v === 'OK') h.cell.styles.textColor = C.GREEN;
+      if(/SHORTAGE|short$|^Fine$/.test(v)){ h.cell.styles.textColor = C.RED; h.cell.styles.fontStyle = 'bold'; }
+      if(v === 'OK' || v === 'No fine') h.cell.styles.textColor = C.GREEN;
       if(v === 'left'){ h.cell.styles.textColor = [150, 156, 168]; h.cell.styles.fontStyle = 'italic'; }
     } });
   Y = doc.lastAutoTable.finalY + 3;
