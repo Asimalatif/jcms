@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6B3423">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>JCMS · WhatsApp Lookup</title>
+<style>
+:root{--bg:#F7EDEA;--surface:#fff;--surface2:#FBEDEA;--ink:#2B1912;--muted:#7C6159;--line:#E2C0B8;--brown:#6B3423;--tea:#E7B7AE;--good:#0E8A5F;--good-bg:#E3F4EC;--bad:#C0392B;--bad-bg:#FDE3E1;--wa:#1FA855;--wa-dark:#168A45}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1A110F;--surface:#261915;--surface2:#30201B;--ink:#F6E9E5;--muted:#C4A8A0;--line:#4A3029;--tea:#8A5A50;--good-bg:#14302A;--bad-bg:#3A1C1F}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:40px}
+button,input,textarea{font:inherit;color:inherit}
+header{background:linear-gradient(120deg,#4A2418,#8A4A35);color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 14px}
+header .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12px}
+header img{width:44px;height:44px;border-radius:50%;background:#fff;padding:3px;flex:none}
+header h1{margin:0;font-size:19px;line-height:1.2}
+header small{display:block;opacity:.85;font-size:12.5px;font-weight:400}
+header a{margin-left:auto;color:#fff;text-decoration:none;font-weight:700;font-size:14px;background:rgba(255,255,255,.14);padding:7px 12px;border-radius:999px;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1.5px solid var(--line);border-top:5px solid var(--brown);border-radius:20px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 4px;font-size:17px;color:var(--brown);display:flex;justify-content:space-between;align-items:center;gap:10px}
+@media(prefers-color-scheme:dark){.card h2{color:var(--tea)}}
+.card h2 .hint{font-size:13px;font-weight:400;color:var(--muted)}
+.sub{color:var(--muted);font-size:13.5px}
+.search{display:flex;gap:8px;margin-top:10px}
+.search input{flex:1;min-width:0;height:48px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font-size:16px;background:var(--surface2)}
+.search input:focus,textarea:focus,.num:focus{outline:none;border-color:var(--brown)}
+.btn{height:48px;border:0;border-radius:12px;background:var(--brown);color:#fff;font-weight:750;padding:0 18px;cursor:pointer}
+.btn.ghost{background:var(--surface2);color:var(--ink);border:1.5px solid var(--line)}
+.btn.wa{background:var(--wa)}.btn.wa:hover{background:var(--wa-dark)}
+.btn:disabled{opacity:.6;cursor:default}
+.note{margin-top:10px;padding:10px 12px;border-radius:10px;font-weight:650;font-size:13.5px}
+.note.bad{background:var(--bad-bg);color:var(--bad)}
+.note.mut{background:var(--surface2);color:var(--muted);font-weight:500}
+.stu{display:flex;gap:12px;align-items:flex-start;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.stu:last-child{border-bottom:0}
+.stu input{width:19px;height:19px;margin-top:3px;accent-color:var(--brown);flex:none}
+.stu b{display:block}.stu small{display:block;color:var(--muted)}
+.sel{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line)}
+.sel:last-child{border-bottom:0}
+.sel b{display:block}.sel small{display:block;color:var(--muted)}
+.link{background:none;border:0;color:var(--brown);font-weight:750;font-size:13.5px;cursor:pointer;padding:6px}
+.link.red{color:var(--bad)}
+@media(prefers-color-scheme:dark){.link{color:var(--tea)}}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.choice{padding:14px 10px;border:2px solid var(--line);background:var(--surface);border-radius:14px;font-weight:750;cursor:pointer;text-align:center}
+.choice small{display:block;font-weight:400;color:var(--muted);margin-top:2px}
+.choice:hover,.choice.on{border-color:var(--brown);background:var(--surface2)}
+textarea{width:100%;min-height:190px;resize:vertical;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:14px;background:var(--surface2);margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:flex-end}
+.row label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:700;flex:1;min-width:180px}
+.num{height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface2);font-size:15px}
+.warn{margin-top:8px;font-size:13px;color:var(--bad)}
+.toast{color:var(--good);font-weight:750;font-size:13px}
+.hidden{display:none!important}
+@media(max-width:520px){.choices{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="in"><img src="jcw-logo.png" alt=""><h1>WhatsApp Lookup<small>Chief Proctor · find students, then share section or mobile number</small></h1><a href="./">← App</a></div></header>
+<main id="main">
+  <div id="gate"></div>
+  <div id="app" class="hidden">
+    <div class="card">
+      <h2>Find a student</h2>
+      <div class="sub">Type part of a name, father's name or enrollment number, tick the students you want, then share them on WhatsApp.</div>
+      <div class="search"><input id="q" placeholder="Student name / Enroll # / father name" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn" id="go">Search</button></div>
+      <div id="found"></div>
+    </div>
+    <div id="basket"></div>
+    <div id="ask"></div>
+    <div id="out"></div>
+  </div>
+</main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzl-DwgASIhf-pIGYi9D3M-CGOm7d7-UKg0W-OoWAiuRBHe4mjlRgMQXIHuLm6zi--i/exec';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const ls = { get(k, d){ try{ const v = localStorage.getItem('csa2_' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } } };
+const user = ls.get('user', ''), pass = ls.get('pass', '');
+
+let results = [], basket = [], mode = null;
+
+async function api(payload, ms = 60000){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try{
+    const r = await fetch(API, { method:'POST', body:JSON.stringify({ username:user, password:pass, ...payload }), signal:ctl.signal, redirect:'follow' });
+    let j; try{ j = JSON.parse(await r.text()); }catch(e){ throw new Error('The server sent a web page instead of data. Check the deployment.'); }
+    if(j && j.error === 'UNKNOWN_ACTION') throw new Error('The server does not know this yet: paste the new WhatsAppLookup.gs, add its line to doPost and deploy a new version.');
+    if(j && j.error === 'BAD_LOGIN') throw new Error('Your saved login was refused. Open the app, sign out and sign in again.');
+    if(!j || j.ok === false) throw new Error((j && j.error) || 'Server error');
+    return j;
+  }catch(e){
+    if(e.name === 'AbortError') throw new Error('The server took too long. Try again.');
+    if(e instanceof TypeError) throw new Error(navigator.onLine ? 'The Apps Script server did not answer. Try again.' : 'No internet. Searching needs internet.');
+    throw e;
+  }finally{ clearTimeout(t); }
+}
+
+/* ---------- gate ---------- */
+function gate(msg, link){
+  $('#app').classList.add('hidden');
+  $('#gate').innerHTML = `<div class="card"><h2>${esc(msg[0])}</h2><div class="sub">${esc(msg[1])}</div>${link ? '<div class="row"><a class="btn" href="./" style="display:inline-flex;align-items:center;text-decoration:none">Open the app</a></div>' : ''}</div>`;
+}
+function openApp(){ $('#gate').innerHTML = ''; $('#app').classList.remove('hidden'); $('#q').focus(); }
+
+/* ---------- search ---------- */
+const keyOf = s => [s.enroll, s.studentName, s.fatherName].map(v => String(v || '')).join('|');
+const inBasket = s => basket.findIndex(b => keyOf(b) === keyOf(s));
+
+async function search(){
+  const q = $('#q').value.trim();
+  if(!q){ $('#found').innerHTML = '<div class="note bad">Enter a student name or enrollment number.</div>'; return; }
+  $('#go').disabled = true; $('#found').innerHTML = '<div class="note mut">Searching…</div>';
+  try{
+    const j = await api({ action:'wa_search', query:q });
+    results = j.results || [];
+    paintResults();
+  }catch(e){
+    if(/Chief Proctor/i.test(e.message)) return gate(['Chief Proctor only', e.message], false);
+    $('#found').innerHTML = '<div class="note bad">' + esc(e.message) + '</div>';
+  }finally{ $('#go').disabled = false; }
+}
+function paintResults(){
+  if(!results.length){ $('#found').innerHTML = '<div class="note mut">No students found.</div>'; return; }
+  $('#found').innerHTML = `<h2 style="margin-top:14px"><span>${results.length} student${results.length > 1 ? 's' : ''} found</span><span class="hint">Tick to add to your list</span></h2>` +
+    results.map((s, i) => `<label class="stu"><input type="checkbox" data-i="${i}" ${inBasket(s) >= 0 ? 'checked' : ''}><span><b>${esc(s.studentName)}</b><small>D/O ${esc(s.fatherName || '-')} · Enroll # ${esc(s.enroll || '-')}</small><small>${esc(s.pcs || 'No section')}</small></span></label>`).join('');
+  $('#found').querySelectorAll('input[data-i]').forEach(cb => cb.onchange = () => {
+    const s = results[+cb.dataset.i], k = inBasket(s);
+    if(k >= 0) basket.splice(k, 1); else basket.push(s);
+    paintBasket();
+  });
+}
+function syncChecks(){ document.querySelectorAll('#found input[data-i]').forEach(cb => { cb.checked = inBasket(results[+cb.dataset.i]) >= 0; }); }
+
+/* ---------- list, choice, message ---------- */
+function paintBasket(){
+  if(!basket.length){ mode = null; $('#basket').innerHTML = ''; $('#ask').innerHTML = ''; $('#out').innerHTML = ''; return; }
+  $('#basket').innerHTML = `<div class="card"><h2><span>Your list (${basket.length})</span><button class="link red" id="clr">Clear all</button></h2>` +
+    basket.map((s, i) => `<div class="sel"><span><b>${i + 1}. ${esc(s.studentName)}</b><small>D/O ${esc(s.fatherName || '-')} · ${esc(s.pcs || 'No section')}</small></span><button class="link red" data-rm="${i}">Remove</button></div>`).join('') + '</div>';
+  $('#clr').onclick = () => { basket = []; syncChecks(); paintBasket(); };
+  $('#basket').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { basket.splice(+b.dataset.rm, 1); syncChecks(); paintBasket(); });
+  if(!$('#cSec')) $('#ask').innerHTML = `<div class="card"><h2>What do you want to send?</h2><div class="choices"><button class="choice" id="cSec">Section only<small>Name + Program / Class / Section</small></button><button class="choice" id="cBoth">Mobile number + Section<small>Name + Section + Mobile</small></button></div></div>`;
+  $('#cSec').onclick = () => choose('section'); $('#cBoth').onclick = () => choose('both');
+  $('#cSec').classList.toggle('on', mode === 'section'); $('#cBoth').classList.toggle('on', mode === 'both');
+  if(mode){ paintOut(); build(); }
+}
+function choose(m){ mode = m; paintBasket(); $('#out').scrollIntoView({ behavior:'smooth', block:'nearest' }); }
+function paintOut(){
+  if($('#msg')) return;
+  $('#out').innerHTML = `<div class="card"><h2><span>Message preview</span><span class="hint">you can edit it</span></h2><textarea id="msg"></textarea><div class="warn" id="warn"></div>
+    <div class="row"><label>Send to number (optional)<input class="num" id="toNum" placeholder="0300 1234567" inputmode="tel"></label><button class="btn ghost" id="cp">Copy</button><button class="btn wa" id="send">Send on WhatsApp</button><span class="toast" id="toast"></span></div></div>`;
+  $('#cp').onclick = copyMsg; $('#send').onclick = sendWA;
+}
+function build(){
+  const miss = [];
+  $('#msg').value = basket.map((s, i) => {
+    const p = [(basket.length > 1 ? (i + 1) + '. ' : '') + '*' + s.studentName + '*' + (s.fatherName ? ' D/O ' + s.fatherName : ''), 'Section: ' + (s.pcs || 'N/A')];
+    if(mode === 'both'){ p.push('Mobile: ' + (s.contact || 'Not available')); if(!s.contact) miss.push(s.studentName); }
+    return p.join('\n');
+  }).join('\n\n');
+  $('#warn').textContent = miss.length ? 'No mobile number on record for: ' + miss.join(', ') : '';
+}
+function copyMsg(){
+  const t = $('#msg').value, done = () => { $('#toast').textContent = 'Copied!'; setTimeout(() => { $('#toast').textContent = ''; }, 2000); };
+  const fb = () => { $('#msg').select(); document.execCommand('copy'); done(); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fb); else fb();
+}
+function waNumber(raw){
+  let d = String(raw || '').replace(/\D/g, '');
+  if(d.indexOf('00') === 0) d = d.slice(2);
+  if(d.indexOf('0') === 0) d = '92' + d.slice(1);
+  return d;
+}
+const isMobile = () => /Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent || ''));
+function sendWA(){
+  const text = $('#msg').value.trim(); if(!text){ alert('Nothing to send'); return; }
+  const num = waNumber($('#toNum').value), enc = encodeURIComponent(text);
+  if(isMobile()){
+    const url = 'https://wa.me/' + num + '?text=' + enc;
+    if(!window.open(url, '_blank')) location.href = url;      // opens the WhatsApp app; with no number she picks the chat
+  }else window.open('https://web.whatsapp.com/send?' + (num ? 'phone=' + num + '&' : '') + 'text=' + enc, 'whatsapp_web');
+}
+
+/* ---------- start ---------- */
+$('#go').onclick = search;
+$('#q').addEventListener('keydown', e => { if(e.key === 'Enter') search(); });
+if(!user || !pass) gate(['Sign in first', 'Open the attendance app and sign in with your login, then come back.'], true);
+else openApp();
+</script>
+</body>
+</html>
