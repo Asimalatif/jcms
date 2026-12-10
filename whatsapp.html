@@ -91,7 +91,7 @@ async function api(payload, ms = 60000){
   try{
     const r = await fetch(API, { method:'POST', body:JSON.stringify({ username:user, password:pass, ...payload }), signal:ctl.signal, redirect:'follow' });
     let j; try{ j = JSON.parse(await r.text()); }catch(e){ throw new Error('The server sent a web page instead of data. Check the deployment.'); }
-    if(j && j.error === 'UNKNOWN_ACTION') throw new Error('The server does not know this yet: paste the new WhatsAppLookup.gs, add its line to doPost and deploy a new version.');
+    if(j && j.error === 'UNKNOWN_ACTION') throw new Error('The server does not know this yet: the backend needs the wa_search update (jcw-backend) deployed.');
     if(j && j.error === 'BAD_LOGIN') throw new Error('Your saved login was refused. Open the app, sign out and sign in again.');
     if(!j || j.ok === false) throw new Error((j && j.error) || 'Server error');
     return j;
