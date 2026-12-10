@@ -6409,7 +6409,9 @@ let hc = null, rinfo = null;
 function adminExtraCards(){
   if(scope !== 'all') return '';
   const page = studentPageUrl();
-  return `<div class="grid2" style="margin-top:12px">${shsCard()}${evCard()}${leftCard()}${isAdmin ? actCard() : ''}${isAdmin ? `<section class="card"><h3>${I.doc} Admissions</h3>
+  return `<div class="grid2" style="margin-top:12px">${shsCard()}${evCard()}${leftCard()}${isAdmin ? actCard() : ''}<section class="card"><h3>${I.doc} WhatsApp Lookup</h3>
+      <div class="sub">Find students by name, father's name or Enroll #, tick them, then share their section and mobile number on WhatsApp. For the Chief Proctor (the server checks this).</div>
+      <div class="acts2"><a class="btn primary" href="whatsapp.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open WhatsApp Lookup</a></div></section>${isAdmin ? `<section class="card"><h3>${I.doc} Admissions</h3>
       <div class="sub">Add a new student or change an old admission (program, year, section, quota, roll no, subjects, marks). Saves go straight into Transform-ALL-COLLEGE-STRENGTH, also without internet. Then run <b>Sheets vs strength sheet</b> so the attendance sheets follow.</div>
       <div class="acts2"><a class="btn primary" href="admission.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open Admissions</a></div></section><section class="card"><h3>${I.doc} Board results</h3>
       <div class="sub">Peshawar Board gazette PDF (HSSC 1st or 2nd year) → a sheet such as “HSSC 1st year 2026” in Provisional Certificates: every student, college name, board position, Jinnah College top 20.</div>
