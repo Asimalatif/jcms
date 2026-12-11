@@ -7975,9 +7975,9 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
     g.off ? ['', '', 'Left subject']
       : useLv ? [g.pL + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
       : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]));
-  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? 'in every subject' : '']));
+  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? '' : '']));
   body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
-    useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= LOW ? 'No fine' : 'Fine']
+    useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= LOW ? '' : '']
       : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']));
   const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
