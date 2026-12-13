@@ -4658,33 +4658,45 @@ function classPdf(S, q){
   return { doc, title:'Class report ' + q.cls, file:'Class_' + P.safe(q.cls) + '_' + (q.sub ? P.safe(titleCase(q.sub)) : 'All-subjects') + '_' + q.from + '-' + q.to + '.pdf' };
 }
 /* ----- PDF: whole college / department / all my sections: summary + one page per section ----- */
+/** father names of the given roll numbers from the server (wr_fathers), in blocks; {} when offline */
+async function fatherNames(rolls){
+  const out = {}; if(!navigator.onLine) return out;
+  for(let i = 0; i < rolls.length; i += 400){
+    try{ const r = await api({ action:'wr_fathers', rolls:rolls.slice(i, i + 400) }, 60000); if(r && r.ok) Object.assign(out, r.fathers || {}); }catch(e){}
+  }
+  return out;
+}
+/* v8.30 college report = one plain list per section: # / Roll No / Student Name / Father Name / Percentage (highest first) / Remarks (empty, to write on).
+   Nothing is coloured (the shortage % and fine policy change every year) and there is no summary page at the end.
+   The "Below %" box decides WHO is listed: only students under that percentage; 0 = every student. */
 function multiClassPdf(S, q, title){
   if(!S.length) throw new Error('No attendance found for this choice.');
-  // v8.18 "F.A-1 / F.A-2 Optional Subjects" are A + B sitting together, not sections: listed last, not numbered, not counted
-  const opt = c => /optional/i.test(c);
-  const C = P.C, secs = [...new Set(S.map(s => s.cls))].sort((a, b) => opt(a) - opt(b) || a.localeCompare(b, undefined, { numeric:true })), nReal = secs.filter(c => !opt(c)).length;
-  const doc = P.newDoc('landscape');
-  secs.forEach((c, i) => {
-    if(i) doc.addPage(); let y = P.TOP;
-    const part = S.filter(s => s.cls === c);
-    y = P.heading(doc, y, c, 'All subjects · ' + rangeTxt(q));
-    y = classTable(doc, part, Object.assign({}, q, { sub:'' }), y, c + ' · All subjects · ' + rangeTxt(q));
-    P.smallNote(doc, y, classLegend(q, part));
+  const opt = c => /optional/i.test(c), below = Number(q.below) > 0 ? Number(q.below) : 0, fathers = q.fathers || {};
+  const secs = [...new Set(S.map(s => s.cls))].filter(c => !opt(c)).sort((a, b) => a.localeCompare(b, undefined, { numeric:true }));
+  const pctOf = s => { const v = q.lv ? s.pctL : s.pct; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
+  const doc = P.newDoc('landscape'); let pages = 0;
+  secs.forEach(c => {
+    const seen = {}, part = S.filter(s => { if(s.cls !== c || seen[s.roll]) return false; seen[s.roll] = 1; return true; })
+      .map(s => ({ s, p:pctOf(s) }))
+      .filter(x => !below || (x.p != null && x.p < below))
+      .sort((a, b) => (b.p == null ? -1 : b.p) - (a.p == null ? -1 : a.p) || enrollN(a.s.roll) - enrollN(b.s.roll));
+    if(!part.length) return;
+    if(pages) doc.addPage(); pages++;
+    let y = P.TOP;
+    const sub = rangeTxt(q) + (below ? ' · below ' + below + '%' : '') + ' · ' + part.length + ' student' + (part.length === 1 ? '' : 's');
+    y = P.heading(doc, y, c, sub);
+    const p0 = doc.internal.getNumberOfPages();
+    P.table(doc, { startY:y, margin:{ top:P.TOP + 7, left:10, right:10, bottom:18 },
+      didDrawPage:() => { if(doc.internal.getCurrentPageInfo().pageNumber > p0){ doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(107, 52, 35); doc.text(c + '  (continued)', 10, P.TOP + 3); } },
+      styles:{ font:'helvetica', fontSize:8.6, cellPadding:1.8, minCellHeight:7.2, lineColor:P.C.LINE, lineWidth:0.2, textColor:P.C.INK, valign:'middle', overflow:'linebreak' },
+      head:[['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
+      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%', '']),
+      columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, all subjects, ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.');
   });
-  doc.addPage(); let Y = P.TOP;                                        // v8.24 the summary comes at the END, after every section
-  Y = P.heading(doc, Y, 'Complete Attendance & Test Report', title + ' · ' + rangeTxt(q) + ' · ' + nReal + ' section' + (nReal === 1 ? '' : 's'));
-  // the college totals count each student ONCE (her optional-subjects / guest rows joined to her own section)
-  const rolls = [...new Set(S.map(s => s.roll))];
-  Y = classBoxes(doc, Y, rolls.length < S.length ? rolls.flatMap(r => oneStudent(S, r)) : S, q);
-  const sum = secs.map(c => { const k = classStats(S.filter(s => s.cls === c), q); return { c, k }; });
-  P.table(doc, { startY:Y, head:[['#', 'Section', 'Students', 'Attendance %', 'Students below ' + q.below + '%'].concat(q.mt === false ? [] : ['Monthly tests %'])],
-    body:sum.map((x, i) => [opt(x.c) ? '–' : i + 1, opt(x.c) ? x.c + ' (A + B together, not a separate section)' : x.c, x.k.n, x.k.pct == null ? '-' : x.k.pct + '%',x.k.short].concat(q.mt === false ? [] : [x.k.tp == null ? '-' : x.k.tp + '%'])),
-    columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 2:{ halign:'center' }, 3:{ halign:'center' }, 4:{ halign:'center' }, 5:{ halign:'center' } },
-    didParseCell:h => { if(h.section !== 'body') return; const k = sum[h.row.index].k;
-      if(h.column.index === 3 && k.pct != null && k.pct < q.below) redCell(h, C);
-      if(h.column.index === 4 && k.short) h.cell.styles.textColor = C.RED; } });
+  if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
-  return { doc, title:'Complete attendance report', file:'Complete_' + P.safe(title) + '_' + q.from + '-' + q.to + '.pdf' };
+  return { doc, title:'Attendance percentage list', file:'Attendance-list_' + P.safe(title) + '_' + q.from + '-' + q.to + '.pdf' };
 }
 /* ----- PDF: shortage of attendance ----- */
 function shortCases(S, q){
@@ -4949,6 +4961,11 @@ async function rpCreate(kind, preset){
       const r = q.type === 'shortage' ? shortageCsv(S, q) : detailCsv(rows, q);
       await deliverFile(new Blob(['﻿' + r.text], { type:'text/csv' }), r.file, r.title);
     } else {
+      if(q.type === 'college'){                                       // v8.30 the college list has a Father Name column
+        toast('Reading father names…');
+        q.fathers = await fatherNames([...new Set(S.map(s => s.roll))]);
+        if(!Object.keys(q.fathers).length) toast('Father names could not be read (offline?): that column will be empty.');
+      }
       const r = q.type === 'student' ? studentPdf(oneStudent(S, q.roll), q) : q.type === 'class' ? classPdf(S, q)
         : q.type === 'shortage' ? shortagePdf(S, q) : multiClassPdf(S, q, q.title || allLabel());
       await P.deliver(r);
@@ -4988,7 +5005,7 @@ function rpDesc(){
   const k = rp.kind, w = rp.who;
   if(k === 'att') return w === 'stu' ? 'Every subject of the student, month by month: lectures attended / held, %, and the monthly test.'
     : w === 'sec' ? 'All students of the section in one table: attendance % (and tests), one subject month by month or all subjects side by side.'
-    : 'A section-wise summary first, then every section on its own page. A big report: it can take a minute.';
+    : 'One plain list per section (each on its own page): roll no, name, father name, percentage (highest first) and an empty Remarks column. Only students below the Below % are listed (0 = every student). Nothing is coloured. A big report: it can take a minute.';
   if(k === 'daily') return w === 'stu' ? 'The student\'s day-by-day register: every subject x every date, one page per month.'
     : w === 'sec' ? 'Every date of the month with P / A / L / B, then Present, Held and %. One page per subject and month.'
     : 'The day-by-day register of every section of your choice (whole college, a program, or a program and class), for any months. Big: it can take several minutes.';
