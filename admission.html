@@ -2355,9 +2355,9 @@ function mlShiftAsk(c, refund){
     <div class="sub">Without ticks: only <b>${esc(c.label)} · ${esc(c.quota)}</b>. The possible candidates (yellow rows, e.g. serial 84 and 85) are the students for the empty seats of this list only.</div>
     <div class="sub" id="shN"></div>
     <div class="acts"><button class="btn primary" id="shGo">${refund ? 'Make the refund list' : 'Make the Word letter'}</button><button class="btn" id="shX">Close</button></div>`);
-  const upd = () => { $('#shN').textContent = cnt() + ' students will be in the ' + (refund ? 'refund list.' : 'letter.'); };
+  const upd = () => { const n = cnt(); $('#shN').textContent = n + ' students will be in the ' + (refund ? 'refund list.' : 'letter.') + (!refund && !n && isCont() ? ' Nobody new: every student is already in the earlier letter(s). Students move in only when a seat is empty and they are next in line (yellow rows).' : ''); };
   $('#shAll').onchange = upd; $('#shCand').onchange = upd; upd();
-  if($('#shCont')){ $('#shCont').onchange = () => { $('#shContBox').style.display = $('#shCont').checked ? '' : 'none'; if($('#shCont').checked) $('#shAll').checked = true; upd(); };
+  if($('#shCont')){ $('#shCont').onchange = () => { $('#shContBox').style.display = $('#shCont').checked ? '' : 'none'; if($('#shCont').checked){ $('#shAll').checked = true; $('#shCand').checked = true; } upd(); };   // v8.56 a continuation letter is for the NEW students: the possible candidates for the empty seats are included too
     $('#shPrev').onchange = async ev => { try{ let n = 0, dt = '';
         for(const f of ev.target.files){ const r = await mlLetterNames(f); r.keys.forEach(k => up.add(k)); n += r.keys.length; if(r.date) dt = r.date; }
         if(dt && !$('#shRefDate').value) $('#shRefDate').value = dt;
@@ -2368,7 +2368,7 @@ function mlShiftAsk(c, refund){
     try{ const L = keep(mlShiftRows(c, $('#shAll').checked, $('#shCand').checked)); if(refund){ mlRefundOut(c, L, $('#shAll').checked); dlgClose(); return; }
       const ref = isCont() ? { no:$('#shRef').value.trim(), date:$('#shRefDate').value.trim() } : null;
       if(ref) ls.set('shRefNo', ref.no);
-      if(isCont() && !L.length) throw new Error('Every student is already in an earlier letter.');
+      if(isCont() && !L.length) throw new Error('Nobody new for a continuation letter: every student who paid the non-subsidized fee is already in the earlier letter(s).');
       const dt = $('#shDate').value.trim() || today;
       await mlShiftWord(L, dt, ref); mlSentAdd(dt, L.map(x => mlSentKey(x.o.name, x.o.father))); dlgClose(); }
     catch(e){ toast('Not made: ' + (e.message || e)); b.disabled = false; b.textContent = refund ? 'Make the refund list' : 'Make the Word letter'; } };
