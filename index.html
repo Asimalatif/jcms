@@ -2304,6 +2304,7 @@ const HINTS = [
  ['#rpQ,[data-xrps]','Student','Type part of the name, father name or roll number and tap the student. All sections are searched.','reports'],
  ['#rpFrom,#rpTo','Months','From which month to which month. September to now = the whole session so far.','reports'],
  ['#rpBelow','Shortage limit','Students below this percentage are listed (73 by default).','reports'],
+ ['#rpParents','Parents contact list','The same plain list (roll no, name, father name, percentage, remarks) with the students\' phone numbers, to phone the parents of students below the Below % limit. Needs internet; the account must be allowed to read Approved leaves numbers.','reports'],
  ['#rpPdf','Create PDF','Makes the report as a PDF and opens the share menu (download on a laptop).','reports'],
  ['#rpCsv','Excel','The same data as a file Excel and Google Sheets can open.','reports'],
  ['[data-xq]','Shortcut','One-tap report with no choices to make.','reports'],
@@ -4666,12 +4667,27 @@ async function fatherNames(rolls){
   }
   return out;
 }
+/** phone numbers of the students (the Approved-leaves service, 'lv_data'): { ROLLKEY: '0300 1234567\n0345 7654321' }. Never stored on the phone; throws a plain message when the account may not read them. */
+async function studentContacts(){
+  if(!navigator.onLine) throw new Error('Parents\' numbers need internet.');
+  const r = await api({ action:'lv_data', students:true, months:[] }, 120000);
+  if(r && r.error === 'BAD_LOGIN') throw new Error('Sign in again, then retry.');
+  if(r && r.error === 'UNKNOWN_ACTION') throw new Error('The server does not have the Approved leaves service yet (it holds the students\' numbers).');
+  if(!r || !r.ok) throw new Error(r && r.code === 'DENIED' ? 'This account cannot read students\' phone numbers (they come from Approved leaves: Leave In-Charge or admin).' : (r && r.error) || 'Could not read the students\' numbers.');
+  const out = {};
+  ((r.students && r.students.list) || []).forEach(x => {
+    const seen = {}, nums = [];
+    (x[4] || []).forEach(cell => String(cell || '').split(/[,\/;|\n]|\s+or\s+/i).map(t => t.trim()).filter(t => t.replace(/\D/g, '').length >= 7).forEach(n => { const d = n.replace(/\D/g, ''); if(!seen[d]){ seen[d] = 1; nums.push(n); } }));
+    if(nums.length) out[rkey(x[0])] = nums.slice(0, 3).join('\n');
+  });
+  return out;
+}
 /* v8.30 college report = one plain list per section: # / Roll No / Student Name / Father Name / Percentage (highest first) / Remarks (empty, to write on).
    Nothing is coloured (the shortage % and fine policy change every year) and there is no summary page at the end.
    The "Below %" box decides WHO is listed: only students under that percentage; 0 = every student. */
 function multiClassPdf(S, q, title){
   if(!S.length) throw new Error('No attendance found for this choice.');
-  const opt = c => /optional/i.test(c), below = Number(q.below) > 0 ? Number(q.below) : 0, fathers = q.fathers || {};
+  const opt = c => /optional/i.test(c), below = Number(q.below) > 0 ? Number(q.below) : 0, fathers = q.fathers || {}, cn = q.contacts ? q.contactMap || {} : null;
   const secs = [...new Set(S.map(s => s.cls))].filter(c => !opt(c)).sort((a, b) => a.localeCompare(b, undefined, { numeric:true }));
   const pctOf = s => { const v = q.lv ? s.pctL : s.pct; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
   const doc = P.newDoc('landscape'); let pages = 0;
@@ -4689,14 +4705,15 @@ function multiClassPdf(S, q, title){
     P.table(doc, { startY:y, margin:{ top:P.TOP + 7, left:10, right:10, bottom:18 },
       didDrawPage:() => { if(doc.internal.getCurrentPageInfo().pageNumber > p0){ doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(107, 52, 35); doc.text(c + '  (continued)', 10, P.TOP + 3); } },
       styles:{ font:'helvetica', fontSize:8.6, cellPadding:1.8, minCellHeight:7.2, lineColor:P.C.LINE, lineWidth:0.2, textColor:P.C.INK, valign:'middle', overflow:'linebreak' },
-      head:[['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
-      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%', '']),
-      columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
-    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, all subjects, ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.');
+      head:[cn ? ['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Contact No', 'Remarks'] : ['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
+      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%'].concat(cn ? [cn[rkey(x.s.roll)] || '-'] : [], ['']) ),
+      columnStyles:cn ? { 0:{ halign:'center', cellWidth:9 }, 1:{ cellWidth:27 }, 2:{ cellWidth:50 }, 3:{ cellWidth:50 }, 4:{ halign:'center', cellWidth:21 }, 5:{ halign:'center', cellWidth:32 }, 6:{ cellWidth:'auto' } }
+        : { 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, all subjects, ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the college record: for informing parents only, keep this list confidential.' : ''));
   });
   if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
-  return { doc, title:'Attendance percentage list', file:'Attendance-list_' + P.safe(title) + '_' + q.from + '-' + q.to + '.pdf' };
+  return { doc, title:q.contacts ? 'Parents contact list' : 'Attendance percentage list', file:(q.contacts ? 'Parents-contact-list_' : 'Attendance-list_') + P.safe(title) + '_' + q.from + '-' + q.to + '.pdf' };
 }
 /* ----- PDF: shortage of attendance ----- */
 function shortCases(S, q){
@@ -4932,7 +4949,7 @@ async function rpCreate(kind, preset){
   if(q.type === 'student' && !q.roll) return toast('Choose a student first.');
   if(q.type === 'class' && (!q.cls || q.cls === '*')) return toast('Choose a section first.');
   if(rpBusy) return;
-  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
+  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv'), $q('#rpParents')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
   toast('Preparing the report…');
   try{
     if(kind === 'pdf') await P.libs();
@@ -4961,6 +4978,7 @@ async function rpCreate(kind, preset){
       const r = q.type === 'shortage' ? shortageCsv(S, q) : detailCsv(rows, q);
       await deliverFile(new Blob(['﻿' + r.text], { type:'text/csv' }), r.file, r.title);
     } else {
+      if(q.type === 'college' && q.contacts){ toast('Reading parents\' numbers…'); q.contactMap = await studentContacts(); if(!Object.keys(q.contactMap).length) throw new Error('No phone numbers are saved in the college record.'); }
       if(q.type === 'college'){                                       // v8.30 the college list has a Father Name column
         toast('Reading father names…');
         q.fathers = await fatherNames([...new Set(S.map(s => s.roll))]);
@@ -5052,6 +5070,7 @@ function renderReports(){
     : rp.who !== 'stu' && rp.kind === 'tests' ? 'Result card of every student' : '';
   const csv = rp.kind === 'att' || rp.kind === 'short';
   h += `<div class="acts2"><button class="btn primary" type="button" id="rpPdf" ${rpBusy ? 'disabled' : ''}>${I.doc}Create PDF</button>${second ? `<button class="btn" type="button" id="rpCards" ${rpBusy ? 'disabled' : ''}>${second}</button>` : ''}${csv ? `<button class="btn" type="button" id="rpCsv" ${rpBusy ? 'disabled' : ''}>Excel</button>` : ''}</div>
+    ${rp.kind === 'att' && rp.who !== 'stu' ? `<div class="acts2"><button class="btn" type="button" id="rpParents" ${rpBusy ? 'disabled' : ''}>${I.alert}Parents contact list</button></div>` : ''}
     <div id="rpProg"></div>
     <div class="rnote">${scope ? 'Taken from the college sheets, updated every time a teacher saves.' : 'Only your own subjects are included.'}${rp.kind === 'att' || rp.kind === 'short' ? '' : ' Needs internet.'} Held = lectures delivered, Present = lectures attended.</div></section>`;
   h += wrCard();
@@ -5118,6 +5137,7 @@ async function rpGo(btn){
   if(k === 'att' || k === 'short'){
     if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
+    if(btn === 'parents' && k === 'att' && w !== 'stu') return rpCreate('pdf', Object.assign({ type:'college', cls:'', sub:'', roll:'', contacts:true, mt:false, title:w === 'sec' ? rp.cls : glabel }, { only:w === 'sec' ? [rp.cls] : only }));
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
     if(w === 'stu') return rpCreate(kind, { type:'student', cls:'', sub:'', roll:rp.roll, name:rp.name });
     if(w === 'sec') return rpCreate(kind, { type:'class', cls:rp.cls, sub:rp.sub, roll:'' });
@@ -5126,7 +5146,7 @@ async function rpGo(btn){
   if(k === 'daily') return regRun(Object.assign({ kind:'daily', who:w === 'stu' ? 'stu' : 'sec', cls:w === 'all' ? '*' : rp.cls, sub:w === 'sec' ? rp.sub : '', roll:rp.roll, name:rp.name, scls:rp.scls }, base));
   return regRun(Object.assign({ kind:'tests', who:w === 'all' ? 'sec' : w, cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:rp.roll, name:rp.name, scls:rp.scls }, base), btn === 'cards');
 }
-function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
+function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards', '#rpParents'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
 async function regRun(cfg, every){
   if(!window.JCWREG) return toast('This report needs the Registers add-on. Reload the app.');
   rpBusy = true; rpBtns(true);
@@ -7319,6 +7339,7 @@ document.addEventListener('click', ev => {
   if(t.closest('#rpPdf')) return rpGo('pdf');
   if(t.closest('#rpCsv')) return rpGo('csv');
   if(t.closest('#rpCards')) return rpGo('cards');
+  if(t.closest('#rpParents')) return rpGo('parents');
   if((b = t.closest('[data-xq]'))) return quickReport(b.dataset.xq);
   if((b = t.closest('[data-xwt]'))){ const w = workList[Number(b.dataset.xwt)]; if(w) openTT(w.name, w.rows); return; }
   if(t.closest('#xTtPdf')) return P.run(ttPdf);
