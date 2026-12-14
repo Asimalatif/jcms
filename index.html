@@ -4713,11 +4713,7 @@ function multiClassPdf(S, q, title){
       body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%'].concat(cn ? [cn[rkey(x.s.roll)] || '-'] : [], ['']) ),
       columnStyles:cn ? { 0:{ halign:'center', cellWidth:9 }, 1:{ cellWidth:27 }, 2:{ cellWidth:50 }, 3:{ cellWidth:50 }, 4:{ halign:'center', cellWidth:21 }, 5:{ halign:'center', cellWidth:32 }, 6:{ cellWidth:'auto' } }
         : { 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
-    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, all subjects, ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the college record: for informing parents only, keep this list confidential.' : ''));
-      head:[['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
-      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%', '']),
-      columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
-    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.');
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the college record: for informing parents only, keep this list confidential.' : ''));
   });
   if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
