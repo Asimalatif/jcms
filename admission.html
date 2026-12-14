@@ -2337,55 +2337,31 @@ function mlShiftAsk(c, refund){
   // v8.50 continuation letter: students already in an earlier letter (letters made on this device + earlier Word letters you pick) are left out
   const sent = mlSentGet(), up = new Set(), last = sent[sent.length - 1] || null;
   const isCont = () => !refund && $('#shCont') && $('#shCont').checked;
-  const keep = L => isCont() ? L.filter(x => { const k = mlSentKey(x.o.name, x.o.father); return !up.has(k) && !sent.some(l => l.keys.includes(k)); }) : L;
-  // v8.56 students typed / pasted by hand (one per line: Name <tab> Father <tab> 1045/1200 (Sports Quota)): always in the letter
-  const manual = () => { const out = [], seen = new Set(); (($('#shMan') && $('#shMan').value) || '').split(/\r?\n/).forEach(ln => {
-      const cs = ln.trim().split(/\t+|\s{2,}|\s*[|;]\s*/).map(x => x.trim()).filter(Boolean); if(cs.length < 3) return;
-      const mk = cs.slice(2).join(' '), m = mk.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/), qm = mk.match(/\(([^)]*)\)/);
-      const k = mlSentKey(cs[0], cs[1]); if(seen.has(k) || (isCont() && (up.has(k) || sent.some(l => l.keys.includes(k))))) return; seen.add(k);
-      out.push({ o:{ name:cs[0], father:cs[1], metric:m ? m[1] : mk.replace(/\(.*$/, '').trim(), total:m ? m[2] : '' }, q:qm ? qm[1].trim() : '', manual:true }); });
-    return out; };
-  // why did the normal rules not pick a typed student? (looked up in the merit lists)
-  const manWhy = () => { const M = meritLists(); return manual().map(it => { const k = mlSentKey(it.o.name, it.o.father), kn = k.split('|')[0]; let f = null;
-      M.forEach(L => L.rows.forEach(r => { if(!f && mlSentKey(r.o.name, r.o.father).split('|')[0] === kn) f = { L, r }; }));
-      if(!f) return it.o.name + ': not found in the student list (check the spelling).';
-      const { L, r } = f, paid = feeOf(r.o.challan).filter(x => x.paid && x.amount >= (L.fee || 60000) * .8).reduce((t, x) => t + x.amount, 0);
-      return it.o.name + ': ' + L.label + ' · ' + L.quota + ', merit ' + r.rank + ' of ' + L.seats + ' seats, ' + (r.here ? 'already on the subsidized seat' : 'still in ' + ((prog(r.o.key) || {}).label || r.o.key)) + ', fee paid Rs ' + paid.toLocaleString('en-PK') + (r.why ? ' (' + r.why + ')' : '') + '.'; }); };
-  const cnt = () => keep(mlShiftRows(c, $('#shAll').checked, $('#shCand').checked)).concat(refund ? [] : manual()).length;
+  const keep = L => L;   // v8.57 continuation letter only changes the opening sentence: every student is listed, delete the repeated rows in Word
+  const cnt = () => keep(mlShiftRows(c, $('#shAll').checked, $('#shCand').checked)).length;
   dlgOpen(`<h2>${refund ? 'Half-fee refund list' : 'Shifting letter (Word)'}</h2>
     ${refund ? '<div class="sub">Students on a subsidized seat who paid the non-subsidized fee, with the amount to refund, highest Aggregate first. Students whose matric marks alone are below the merit but whose HQ (+20) marks put them on a seat are marked, with their Aggregate.</div>' : ''}
     <div class="sub"${refund ? ' style="display:none"' : ''}>Your letter to <b>The Director Admissions, University of Peshawar</b>: "students are hereby shifted from F.Sc-I (Non-subsidized, Morning) to F.Sc-I (subsidized, Morning) on <i>date</i>", with S.No, Student Name, Father Name and Marks (obtained / total matric marks, e.g. 1146/1200; the quota is written after the marks when it is not Open Quota). Students: on a subsidized seat but paid the non-subsidized fee, each quota together (Open Quota first, then O-Level, Sports …), highest Aggregate first inside each quota.</div>
     <label class="f"${refund ? ' style="display:none"' : ''}>Date of shifting<input id="shDate" value="${today}" style="height:42px"></label>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="shAll"> Also the other subsidized quotas (Minority, O-Level, …): their students on a seat who paid the non-subsidized fee</label>
     <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="shCand"> Also the possible candidates for the empty seats</label>
-    ${refund ? '' : `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="shCont"> <b>Continuation letter</b>: only students NOT in an earlier letter, with "In continuation of this office letter No. … dated …"</label>
+    ${refund ? '' : `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="shCont"> <b>Continuation letter</b>: opening sentence "In continuation of this office letter No. … dated …, … also hereby shifted …" (all students are listed: delete the repeated rows in Word)</label>
     <div id="shContBox" style="display:none;border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px;margin:4px 0 8px">
       <label class="f">Earlier letter No. (reference)<input id="shRef" value="${esc(ls.get('shRefNo', ''))}" placeholder="e.g. JCW/Adm/1234" style="height:40px"></label>
       <label class="f">Dated<input id="shRefDate" value="${esc(last ? last.date : '')}" placeholder="dd.mm.yyyy" style="height:40px"></label>
-      <label class="f">Earlier letter(s) already sent (Word files): their students are left out<input type="file" id="shPrev" accept=".docx" multiple></label>
-      <div class="sub" id="shPrevN">${sent.length ? 'Letters made on this device are left out by themselves: ' + sent.map(l => l.date + ' (' + l.keys.length + ')').join(', ') + '.' : 'Pick the letter you already sent (e.g. Shifting of students … 17.11.2026.docx).'}</div>
     </div>`}
-    ${refund ? '' : `<label class="f">Add students by hand (optional): one per line, <b>Name, Father Name, Marks (Quota)</b> separated by a tab or two spaces, e.g. <i>Rabia Sajjad&nbsp;&nbsp;Sajjad Khan&nbsp;&nbsp;1045/1200 (Sports Quota)</i>
-      <textarea id="shMan" rows="3" style="width:100%;border:1px solid var(--line,#ddd);border-radius:10px;padding:8px;font:inherit" placeholder="Rabia Sajjad&#9;Sajjad Khan&#9;1045/1200 (Sports Quota)"></textarea></label>
-    <div class="sub" id="shManN"></div>`}
     <div class="sub">Without ticks: only <b>${esc(c.label)} · ${esc(c.quota)}</b>. The possible candidates (yellow rows, e.g. serial 84 and 85) are the students for the empty seats of this list only.</div>
     <div class="sub" id="shN"></div>
     <div class="acts"><button class="btn primary" id="shGo">${refund ? 'Make the refund list' : 'Make the Word letter'}</button><button class="btn" id="shX">Close</button></div>`);
-  const upd = () => { const n = cnt(); $('#shN').textContent = n + ' students will be in the ' + (refund ? 'refund list.' : 'letter.') + (!refund && !n && isCont() ? ' Nobody new: every student is already in the earlier letter(s). Students move in only when a seat is empty and they are next in line (yellow rows).' : ''); };
+  const upd = () => { $('#shN').textContent = cnt() + ' students will be in the ' + (refund ? 'refund list.' : 'letter.'); };
   $('#shAll').onchange = upd; $('#shCand').onchange = upd; upd();
-  if($('#shMan')) $('#shMan').oninput = () => { upd(); try{ $('#shManN').innerHTML = manWhy().map(esc).join('<br>'); }catch(e){} };
   if($('#shCont')){ $('#shCont').onchange = () => { $('#shContBox').style.display = $('#shCont').checked ? '' : 'none'; if($('#shCont').checked){ $('#shAll').checked = true; $('#shCand').checked = true; } upd(); };   // v8.56 a continuation letter is for the NEW students: the possible candidates for the empty seats are included too
-    $('#shPrev').onchange = async ev => { try{ let n = 0, dt = '';
-        for(const f of ev.target.files){ const r = await mlLetterNames(f); r.keys.forEach(k => up.add(k)); n += r.keys.length; if(r.date) dt = r.date; }
-        if(dt && !$('#shRefDate').value) $('#shRefDate').value = dt;
-        $('#shPrevN').textContent = n + ' students read from the earlier letter(s): they are left out.' + (sent.length ? ' Letters made on this device too.' : ''); upd(); }
-      catch(e){ toast('Could not read the letter: ' + (e.message || e)); } }; }
+  }
   $('#shX').onclick = dlgClose;
   $('#shGo').onclick = async () => { const b = $('#shGo'); b.disabled = true; b.textContent = 'Making…';
-    try{ const L = keep(mlShiftRows(c, $('#shAll').checked, $('#shCand').checked)).concat(refund ? [] : manual()); if(refund){ mlRefundOut(c, L, $('#shAll').checked); dlgClose(); return; }
+    try{ const L = keep(mlShiftRows(c, $('#shAll').checked, $('#shCand').checked)); if(refund){ mlRefundOut(c, L, $('#shAll').checked); dlgClose(); return; }
       const ref = isCont() ? { no:$('#shRef').value.trim(), date:$('#shRefDate').value.trim() } : null;
       if(ref) ls.set('shRefNo', ref.no);
-      if(isCont() && !L.length) throw new Error('Nobody new for a continuation letter: every student who paid the non-subsidized fee is already in the earlier letter(s).');
       const dt = $('#shDate').value.trim() || today;
       await mlShiftWord(L, dt, ref); mlSentAdd(dt, L.map(x => mlSentKey(x.o.name, x.o.father))); dlgClose(); }
     catch(e){ toast('Not made: ' + (e.message || e)); b.disabled = false; b.textContent = refund ? 'Make the refund list' : 'Make the Word letter'; } };
