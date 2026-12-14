@@ -4671,19 +4671,15 @@ async function fatherNames(rolls){
   }
   return out;
 }
-/** phone numbers of the students (the Approved-leaves service, 'lv_data'): { ROLLKEY: '0300 1234567\n0345 7654321' }. Never stored on the phone; throws a plain message when the account may not read them. */
+/** phone numbers of the students: the STUDENT CONTACT column of Transform-ALL-COLLEGE-STRENGTH ('wr_contacts'): { ROLLKEY: '0300 1234567\n0345 7654321' }. Never stored on the phone; throws a plain message when the account may not read them. */
 async function studentContacts(){
   if(!navigator.onLine) throw new Error('Parents\' numbers need internet.');
-  const r = await api({ action:'lv_data', students:true, months:[] }, 120000);
+  const r = await api({ action:'wr_contacts' }, 120000);
   if(r && r.error === 'BAD_LOGIN') throw new Error('Sign in again, then retry.');
-  if(r && r.error === 'UNKNOWN_ACTION') throw new Error('The server does not have the Approved leaves service yet (it holds the students\' numbers).');
-  if(!r || !r.ok) throw new Error(r && r.code === 'DENIED' ? 'This account cannot read students\' phone numbers (they come from Approved leaves: Leave In-Charge or admin).' : (r && r.error) || 'Could not read the students\' numbers.');
+  if(r && r.error === 'UNKNOWN_ACTION') throw new Error('The server does not have the parents\' numbers service yet (it is being updated, try again in a few minutes).');
+  if(!r || !r.ok) throw new Error(r && r.code === 'DENIED' ? 'This account cannot read students\' phone numbers (Leave In-Charge or admin only).' : (r && r.error) || 'Could not read the students\' numbers.');
   const out = {};
-  ((r.students && r.students.list) || []).forEach(x => {
-    const seen = {}, nums = [];
-    (x[4] || []).forEach(cell => String(cell || '').split(/[,\/;|\n]|\s+or\s+/i).map(t => t.trim()).filter(t => t.replace(/\D/g, '').length >= 7).forEach(n => { const d = n.replace(/\D/g, ''); if(!seen[d]){ seen[d] = 1; nums.push(n); } }));
-    if(nums.length) out[rkey(x[0])] = nums.slice(0, 3).join('\n');
-  });
+  Object.keys(r.contacts || {}).forEach(k => { out[rkey(k)] = r.contacts[k]; });
   return out;
 }
 /* v8.30 college report = one plain list per section: # / Roll No / Student Name / Father Name / Percentage (highest first) / Remarks (empty, to write on).
@@ -4713,7 +4709,7 @@ function multiClassPdf(S, q, title){
       body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%'].concat(cn ? [cn[rkey(x.s.roll)] || '-'] : [], ['']) ),
       columnStyles:cn ? { 0:{ halign:'center', cellWidth:9 }, 1:{ cellWidth:27 }, 2:{ cellWidth:50 }, 3:{ cellWidth:50 }, 4:{ halign:'center', cellWidth:21 }, 5:{ halign:'center', cellWidth:32 }, 6:{ cellWidth:'auto' } }
         : { 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
-    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the college record: for informing parents only, keep this list confidential.' : ''));
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the strength sheet (STUDENT CONTACT): for informing parents only, keep this list confidential.' : ''));
   });
   if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
@@ -4982,7 +4978,7 @@ async function rpCreate(kind, preset){
       const r = q.type === 'shortage' ? shortageCsv(S, q) : detailCsv(rows, q);
       await deliverFile(new Blob(['﻿' + r.text], { type:'text/csv' }), r.file, r.title);
     } else {
-      if(q.type === 'college' && q.contacts){ toast('Reading parents\' numbers…'); q.contactMap = await studentContacts(); if(!Object.keys(q.contactMap).length) throw new Error('No phone numbers are saved in the college record.'); }
+      if(q.type === 'college' && q.contacts){ toast('Reading parents\' numbers…'); q.contactMap = await studentContacts(); if(!Object.keys(q.contactMap).length) throw new Error('No phone numbers found in the STUDENT CONTACT column of Transform-ALL-COLLEGE-STRENGTH.'); }
       if(q.type === 'college'){                                       // v8.30 the college list has a Father Name column
         toast('Reading father names…');
         q.fathers = await fatherNames([...new Set(S.map(s => s.roll))]);
