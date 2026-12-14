@@ -4302,6 +4302,9 @@ const enrollN = r => parseInt(String(r).split('-').pop(), 10) || 0;
 const abbr = sub => titleCase(sub).split(' ').map(w => w.length > 7 ? w.slice(0, 5) + '.' : w).join(' ');
 const needed = (p, d, t) => { if(!d) return 0; const x = Math.ceil((t * d - 100 * p) / (100 - t)); return x > 0 ? x : 0; };
 const allLabel = () => scope === 'all' ? 'Whole college' : scope === 'dept' ? 'My department' : 'All my sections';
+/* teacher side: the figures cover only the teacher's own subject(s), so every heading / note names the subject, e.g. "Computer Science only" */
+const subjOnly = S => { const set = new Set(); (S || []).forEach(s => Object.values(s.subs).forEach(g => { if(!g.off) set.add(titleCase(g.sub)); })); return [...set].sort().join(', ') || 'your subject'; };
+const mineTxt = S => subjOnly(S) + ' only';
 /* kind: att = attendance summary, daily = daily register, tests = test results, short = shortage
    who:  stu = one student, sec = one section, all = all sections in your scope */
 let rp = { kind:'att', who:'stu', cls:'', sub:'', roll:'', name:'', scls:'', from:'SEPT', to:SEAS[seasNow()], below:LOW, mt:true, grp:''};
@@ -4522,7 +4525,7 @@ function studentPdf(S, q){
   const doc = P.newDoc(); let Y = P.TOP;
   Y = P.heading(doc, Y, 'Student Attendance & Test Report', s.name + ' · ' + s.roll + ' · ' + rangeTxt(q));
   Y = P.infoGrid(doc, Y, [['Student name', s.name], ['Roll No', s.roll], ['Class / Section', s.cls + (s.guest ? ' (Guest from ' + s.guest + ')' : '')],
-    ['Period', rangeTxt(q)], ['Subjects', q.sub ? titleCase(q.sub) : subs.length + ' subject' + (subs.length === 1 ? '' : 's')], ['Prepared by', teacher || user]], 3) + 4;
+    ['Period', rangeTxt(q)], ['Subjects', q.sub ? titleCase(q.sub) : scope ? subs.length + ' subject' + (subs.length === 1 ? '' : 's') : mineTxt([s])], ['Prepared by', teacher || user]], 3) + 4;
   Y = P.statBoxes(doc, Y, [
     { l:'Overall attendance', v:s.pct == null ? '-' : s.pct + '%', c:s.pct != null && s.pct < q.below ? C.RED : C.GREEN, bg:s.pct != null && s.pct < q.below ? C.REDBG : C.GREENBG },
     { l:'Lectures attended', v:s.p + ' / ' + s.d },
@@ -4650,9 +4653,10 @@ const classLegend = (q, S) => 'Attendance % = lectures attended / lectures held 
 function classPdf(S, q){
   if(!S.length) throw new Error('No students found for this choice.');
   const doc = P.newDoc('landscape'); let Y = P.TOP;
-  Y = P.heading(doc, Y, 'Class Attendance & Test Report', q.cls + ' · ' + (q.sub ? titleCase(q.sub) : 'All subjects') + ' · ' + rangeTxt(q));
+  const subLbl = q.sub ? titleCase(q.sub) : scope ? 'All subjects' : mineTxt(S);
+  Y = P.heading(doc, Y, 'Class Attendance & Test Report', q.cls + ' · ' + subLbl + ' · ' + rangeTxt(q));
   Y = classBoxes(doc, Y, S, q);
-  Y = classTable(doc, S, q, Y, q.cls + ' · ' + (q.sub ? titleCase(q.sub) : 'All subjects') + ' · ' + rangeTxt(q));
+  Y = classTable(doc, S, q, Y, q.cls + ' · ' + subLbl + ' · ' + rangeTxt(q));
   Y = P.smallNote(doc, Y, classLegend(q, S));
   P.signatures(doc, Y, ['Subject Teacher', 'HOD', 'Principal']);
   P.finalize(doc);
@@ -4699,7 +4703,7 @@ function multiClassPdf(S, q, title){
     if(!part.length) return;
     if(pages) doc.addPage(); pages++;
     let y = P.TOP;
-    const sub = rangeTxt(q) + (below ? ' · below ' + below + '%' : '') + ' · ' + part.length + ' student' + (part.length === 1 ? '' : 's');
+    const sub = (scope ? '' : mineTxt(S) + ' · ') + rangeTxt(q) + (below ? ' · below ' + below + '%' : '') + ' · ' + part.length + ' student' + (part.length === 1 ? '' : 's');
     y = P.heading(doc, y, c, sub);
     const p0 = doc.internal.getNumberOfPages();
     P.table(doc, { startY:y, margin:{ top:P.TOP + 7, left:10, right:10, bottom:18 },
@@ -4710,6 +4714,10 @@ function multiClassPdf(S, q, title){
       columnStyles:cn ? { 0:{ halign:'center', cellWidth:9 }, 1:{ cellWidth:27 }, 2:{ cellWidth:50 }, 3:{ cellWidth:50 }, 4:{ halign:'center', cellWidth:21 }, 5:{ halign:'center', cellWidth:32 }, 6:{ cellWidth:'auto' } }
         : { 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
     P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, all subjects, ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the college record: for informing parents only, keep this list confidential.' : ''));
+      head:[['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
+      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%', '']),
+      columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.');
   });
   if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
@@ -4723,7 +4731,7 @@ function shortCases(S, q){
 }
 function shortagePdf(S, q){
   const C = P.C, cases = shortCases(S, q), studs = new Set(cases.map(x => x.s.roll + '|' + x.s.cls)), secs = [...new Set(cases.map(x => x.s.cls))];
-  const where = q.cls && q.cls !== '*' ? q.cls + (q.sub ? ' · ' + titleCase(q.sub) : '') : allLabel();
+  const where = (q.cls && q.cls !== '*' ? q.cls + (q.sub ? ' · ' + titleCase(q.sub) : '') : allLabel()) + (!q.sub && !scope ? ' · ' + mineTxt(S) : '');
   const multi2 = {}; cases.forEach(x => { const k = x.s.roll + '|' + x.s.cls; multi2[k] = (multi2[k] || 0) + 1; });
   const doc = P.newDoc(); let Y = P.TOP;
   Y = P.heading(doc, Y, 'Shortage of Attendance Report', where + ' · ' + rangeTxt(q) + ' · below ' + q.below + '%');
@@ -7984,7 +7992,10 @@ function studentHead(doc, title, s, q){
   const C = P.C, Y = P.TOP;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...C.MUTED); doc.text(title.toUpperCase(), 14, Y + 4);
   doc.setFontSize(19); doc.setTextColor(...C.INK); doc.text(String(s.name || '-'), 14, Y + 12);
-  return P.infoGrid(doc, Y + 15, [['Enroll#', s.roll], ['Class - Section', s.cls + (s.guest ? ' (Guest from ' + s.guest + ')' : '')], ['Months', rangeTxt(q.from, q.to)]], 3) + 3;
+  const mine = scope() ? '' : [...new Set(Object.values(s.subs).filter(g => !g.off).map(g => titleCase(g.sub)))].sort().join(', ');   // teacher side: name the subject
+  const pairs = [['Enroll#', s.roll], ['Class - Section', s.cls + (s.guest ? ' (Guest from ' + s.guest + ')' : '')], ['Months', rangeTxt(q.from, q.to)]];
+  if(mine) pairs.push(['Subject (' + (teacher || user) + ' only)', mine]);
+  return P.infoGrid(doc, Y + 15, pairs, pairs.length) + 3;
 }
 function studentSessionPage(doc, s, mons, first, q, LVS){
   const C = P.C, subs = Object.values(s.subs).sort((a, b) => a.sub.localeCompare(b.sub)), live = subs.filter(g => !g.off);
