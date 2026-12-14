@@ -5135,7 +5135,7 @@ async function rpGo(btn){
   if(w === 'stu' && !rp.roll) return toast('Search and choose a student first.');
   if(w === 'sec' && !rp.cls) return toast('Choose a section first.');
   if(k === 'att' || k === 'short'){
-    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls }, base));
+    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
     if(btn === 'parents' && k === 'att' && w !== 'stu') return rpCreate('pdf', Object.assign({ type:'college', cls:'', sub:'', roll:'', contacts:true, mt:false, title:w === 'sec' ? rp.cls : glabel }, { only:w === 'sec' ? [rp.cls] : only }));
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
@@ -7723,7 +7723,7 @@ window.JCWREG = {
   busy: () => busy,
   async find(q){ const r = await call({ action:'reg_find', q }, 45000); return r.list || []; },
   /** cfg: { kind:'daily'|'cards'|'tests', who:'sec'|'stu', cls, sub, from, to, roll, name, scls } */
-  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'' }, cfg); return create(!!everyStudent); }
+  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'', below:null }, cfg); return create(!!everyStudent); }
 };
 
 /* ---------- create ---------- */
@@ -7990,26 +7990,27 @@ function studentHead(doc, title, s, q){
   return P.infoGrid(doc, Y + 15, pairs, pairs.length) + 3;
 }
 function studentSessionPage(doc, s, mons, first, q, LVS){
+  const low = q.below != null ? q.below : LOW;   // v8.58 the Below % box of the Reports card
   const C = P.C, subs = Object.values(s.subs).sort((a, b) => a.sub.localeCompare(b.sub)), live = subs.filter(g => !g.off);
   const lv = {}; mons.forEach(t => { const n = LVS && LVS[t] ? Number(LVS[t][s.roll]) || 0 : 0; if(n) lv[t] = n; });
   const LT = Object.values(lv).reduce((a, b) => a + b, 0), useLv = !!LVS;
   live.forEach(g => { g.pL = withLeaves(g, lv); g.pctL = g.d ? pct1(g.pL, g.d) : null; });
   const gP = live.reduce((a, g) => a + g.p, 0), gD = live.reduce((a, g) => a + g.d, 0), gp = pct1(gP, gD);
   const gPL = live.reduce((a, g) => a + g.pL, 0), gpL = pct1(gPL, gD);
-  const short = live.filter(g => g.d && (useLv ? g.pctL : g.pct) < LOW).length, gShow = useLv ? gpL : gp;
+  const short = live.filter(g => g.d && (useLv ? g.pctL : g.pct) < low).length, gShow = useLv ? gpL : gp;
   if(!first) doc.addPage();
   let Y = studentHead(doc, 'Student Session Attendance Register', s, q);
   Y = P.statBoxes(doc, Y, [
-    { l:useLv ? 'Overall with approved leaves' : 'Overall attendance', v:gShow == null ? '-' : gShow + '%', c:gShow != null && gShow < LOW ? C.RED : C.GREEN, bg:gShow != null && gShow < LOW ? C.REDBG : C.GREENBG },
+    { l:useLv ? 'Overall with approved leaves' : 'Overall attendance', v:gShow == null ? '-' : gShow + '%', c:gShow != null && gShow < low ? C.RED : C.GREEN, bg:gShow != null && gShow < low ? C.REDBG : C.GREENBG },
     { l:'Present / Held' + (useLv ? ' · ' + (gp == null ? '-' : gp + '%') + ' without leaves' : ''), v:gP + ' / ' + gD }]
     .concat(useLv ? [{ l:'Approved leave days', v:LT, c:LT ? C.AMB : C.INK, bg:LT ? C.AMBBG : C.SOFT }] : [],
-    [{ l:'Subjects below ' + LOW + '%' + (useLv ? ' after leaves' : ''), v:short, c:short ? C.RED : C.INK, bg:short ? C.REDBG : C.SOFT }])) + 3;
+    [{ l:'Subjects below ' + low + '%' + (useLv ? ' after leaves' : ''), v:short, c:short ? C.RED : C.INK, bg:short ? C.REDBG : C.SOFT }])) + 3;
   const lvHead = useLv ? [{ content:'WITH LEAVES', colSpan:2 }] : [];
 
     const PH = useLv ? 'Present + Leave / Held' : 'Present / Held';
   const head = [[{ content:'Subject', rowSpan:2 }, { content:'Teacher', rowSpan:2 }].concat(mons.map(t => ({ content:monName(t), colSpan:2 })), [{ content:useLv ? 'SESSION (WITH LEAVES)' : 'SESSION', colSpan:2 }], [{ content:'Status', rowSpan:2 }]),
     mons.flatMap(() => [PH, '%']).concat([PH, '%'])];
-  const stat = p => p == null ? '' : p < LOW ? 'SHORTAGE' : 'OK';
+  const stat = p => p == null ? '' : p < low ? 'SHORTAGE' : 'OK';
     const plus = (p, pl) => p + (pl > p ? '+' + (pl - p) : '');
   const body = subs.map(g => [titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
     mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
@@ -8018,7 +8019,7 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
       : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]));
   if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? '' : '']));
   body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
-    useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= LOW ? '' : '']
+    useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= low ? '' : '']
       : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']));
   const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
@@ -8031,13 +8032,13 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
       if(last){ h.cell.styles.fontStyle = 'bold'; h.cell.styles.fillColor = [234, 238, 246]; }
       if(h.row.index === lvRow){ h.cell.styles.fillColor = C.AMBBG; h.cell.styles.textColor = C.AMB; h.cell.styles.fontStyle = 'bold'; return; }
       if(useLv && h.column.index >= 2 + mons.length * 2 && h.column.index <= 3 + mons.length * 2 && !last) h.cell.styles.fillColor = [236, 246, 240];
-      if(pctCols.has(h.column.index) && v !== '' && v !== '-' && Number(v) < LOW){ h.cell.styles.textColor = C.RED; h.cell.styles.fillColor = C.REDBG; h.cell.styles.fontStyle = 'bold'; }
+      if(pctCols.has(h.column.index) && v !== '' && v !== '-' && Number(v) < low){ h.cell.styles.textColor = C.RED; h.cell.styles.fillColor = C.REDBG; h.cell.styles.fontStyle = 'bold'; }
       if(/SHORTAGE|short$|^Fine$/.test(v)){ h.cell.styles.textColor = C.RED; h.cell.styles.fontStyle = 'bold'; }
       if(v === 'OK' || v === 'No fine') h.cell.styles.textColor = C.GREEN;
       if(v === 'left'){ h.cell.styles.textColor = [150, 156, 168]; h.cell.styles.fontStyle = 'italic'; }
     } });
   Y = doc.lastAutoTable.finalY + 3;
-  Y = P.smallNote(doc, Y, 'Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + LOW + '%.' +
+  Y = P.smallNote(doc, Y, 'Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + low + '%.' +
     (useLv ? ' Figures are shown as present+leave / held (e.g. 10+6 / 16 = 10 attended plus 6 approved leave days, out of 16 held). Each month\'s approved leave days (Leave In-Charge) are added to the lectures attended in every subject held that month, never more than the lectures held; all percentages and Status include leaves.' : '') +
     (scope() ? '' : ' Only the subjects taught by ' + (teacher || user) + ' are included.'));
   sigsFit(doc, Y, ['Class In-charge', 'HOD', 'Principal']);
@@ -8046,6 +8047,7 @@ async function buildCards(){
   const all = zr.cls === '*';
   setProg(all ? 'Reading every section… (can take a minute)' : 'Reading the section…', 20);
   const q = all ? { from:zr.from, to:zr.to } : { from:zr.from, to:zr.to, cls:zr.cls };
+  if(zr.below != null) q.below = zr.below;
   const rows = window.JCWROWS ? await window.JCWROWS(q) : await reportRows(q);      // monthly workbooks + daily app
   const S = sortStu(model(rows)).filter(s => all ? inOnly(s.cls) : clsK(s.cls) === clsK(zr.cls));   // students of an optional sheet who belong to another section are left out
   if(!S.length) throw new Error(all ? 'No students found for these sections.' : 'No students found for this section.');
