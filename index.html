@@ -4687,7 +4687,7 @@ async function studentContacts(){
    The "Below %" box decides WHO is listed: only students under that percentage; 0 = every student. */
 function multiClassPdf(S, q, title){
   if(!S.length) throw new Error('No attendance found for this choice.');
-  const opt = c => /optional/i.test(c), below = Number(q.below) > 0 ? Number(q.below) : 0, fathers = q.fathers || {}, cn = q.contacts ? q.contactMap || {} : null;
+  const opt = c => /optional/i.test(c), below = Number(q.below) > 0 ? Number(q.below) : 0, fathers = q.fathers || {}, cn = q.contacts ? q.contactMap || {} : null, mtOn = q.mt !== false;
   const secs = [...new Set(S.map(s => s.cls))].filter(c => !opt(c)).sort((a, b) => a.localeCompare(b, undefined, { numeric:true }));
   const pctOf = s => { const v = q.lv ? s.pctL : s.pct; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); };
   const doc = P.newDoc('landscape'); let pages = 0;
@@ -4705,11 +4705,11 @@ function multiClassPdf(S, q, title){
     P.table(doc, { startY:y, margin:{ top:P.TOP + 7, left:10, right:10, bottom:18 },
       didDrawPage:() => { if(doc.internal.getCurrentPageInfo().pageNumber > p0){ doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(107, 52, 35); doc.text(c + '  (continued)', 10, P.TOP + 3); } },
       styles:{ font:'helvetica', fontSize:8.6, cellPadding:1.8, minCellHeight:7.2, lineColor:P.C.LINE, lineWidth:0.2, textColor:P.C.INK, valign:'middle', overflow:'linebreak' },
-      head:[cn ? ['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Contact No', 'Remarks'] : ['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage', 'Remarks']],
-      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%'].concat(cn ? [cn[rkey(x.s.roll)] || '-'] : [], ['']) ),
-      columnStyles:cn ? { 0:{ halign:'center', cellWidth:9 }, 1:{ cellWidth:27 }, 2:{ cellWidth:50 }, 3:{ cellWidth:50 }, 4:{ halign:'center', cellWidth:21 }, 5:{ halign:'center', cellWidth:32 }, 6:{ cellWidth:'auto' } }
-        : { 0:{ halign:'center', cellWidth:10 }, 1:{ cellWidth:30 }, 2:{ cellWidth:62 }, 3:{ cellWidth:62 }, 4:{ halign:'center', cellWidth:24 }, 5:{ cellWidth:'auto' } } });
-    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (cn ? ' Contact numbers are from the strength sheet (STUDENT CONTACT): for informing parents only, keep this list confidential.' : ''));
+      head:[['#', 'Roll No', 'Student Name', 'Father Name', 'Percentage'].concat(mtOn ? ['Monthly Tests %'] : [], cn ? ['Contact No'] : [], ['Remarks'])],
+      body:part.map((x, i) => [i + 1, x.s.roll, x.s.name + (x.s.guest ? ' (Guest)' : ''), fathers[x.s.roll] || '', x.p == null ? '-' : x.p + '%'].concat(mtOn ? [x.s.tp == null ? '-' : x.s.tp + '%'] : [], cn ? [cn[rkey(x.s.roll)] || '-'] : [], ['']) ),
+      columnStyles:(() => { const w = [9, 27, cn || mtOn ? 46 : 62, cn || mtOn ? 46 : 62, 22], c = { 0:{ halign:'center', cellWidth:w[0] }, 1:{ cellWidth:w[1] }, 2:{ cellWidth:w[2] }, 3:{ cellWidth:w[3] }, 4:{ halign:'center', cellWidth:w[4] } }; let i = 5;
+        if(mtOn) c[i++] = { halign:'center', cellWidth:24 }; if(cn) c[i++] = { halign:'center', cellWidth:32 }; c[i] = { cellWidth:'auto' }; return c; })() });
+    P.smallNote(doc, doc.lastAutoTable.finalY + 2, 'Percentage = lectures attended / lectures held, ' + (scope ? 'all subjects' : 'in ' + subjOnly(S) + ' only (taught by ' + (teacher || user) + ')') + ', ' + rangeTxt(q) + (q.lv ? ', with approved leaves' : '') + '. Only P counts.' + (mtOn ? ' Monthly Tests % = marks obtained / total marks of the monthly tests of these months, all subjects (a test marked Absent counts as 0; tests not entered are left out).' : '') + (cn ? ' Contact numbers are from the strength sheet (STUDENT CONTACT): for informing parents only, keep this list confidential.' : ''));
   });
   if(!pages) throw new Error(below ? 'No student is below ' + below + '% in this period.' : 'No students found for this choice.');
   P.finalize(doc);
@@ -5134,7 +5134,7 @@ async function rpGo(btn){
   if(w === 'stu' && !rp.roll) return toast('Search and choose a student first.');
   if(w === 'sec' && !rp.cls) return toast('Choose a section first.');
   if(k === 'att' || k === 'short'){
-    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below, contact:!!rp.contact }, base));
+    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below, contact:!!rp.contact, mt:!!rp.mt }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
     if(w === 'stu') return rpCreate(kind, { type:'student', cls:'', sub:'', roll:rp.roll, name:rp.name });
@@ -7721,7 +7721,7 @@ window.JCWREG = {
   busy: () => busy,
   async find(q){ const r = await call({ action:'reg_find', q }, 45000); return r.list || []; },
   /** cfg: { kind:'daily'|'cards'|'tests', who:'sec'|'stu', cls, sub, from, to, roll, name, scls } */
-  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'', below:null, contact:false }, cfg); return create(!!everyStudent); }
+  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'', below:null, contact:false, mt:false }, cfg); return create(!!everyStudent); }
 };
 
 /* ---------- create ---------- */
@@ -8006,19 +8006,21 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
   const lvHead = useLv ? [{ content:'WITH LEAVES', colSpan:2 }] : [];
 
     const PH = useLv ? 'Present + Leave / Held' : 'Present / Held';
-  const head = [[{ content:'Subject', rowSpan:2 }, { content:'Teacher', rowSpan:2 }].concat(mons.map(t => ({ content:monName(t), colSpan:2 })), [{ content:useLv ? 'SESSION (WITH LEAVES)' : 'SESSION', colSpan:2 }], [{ content:'Status', rowSpan:2 }]),
-    mons.flatMap(() => [PH, '%']).concat([PH, '%'])];
+  const head = [[{ content:'Subject', rowSpan:2 }, { content:'Teacher', rowSpan:2 }].concat(mons.map(t => ({ content:monName(t), colSpan:2 })), [{ content:useLv ? 'SESSION (WITH LEAVES)' : 'SESSION', colSpan:2 }], q.mtOn ? [{ content:'MONTHLY TESTS', colSpan:2 }] : [], [{ content:'Status', rowSpan:2 }]),
+    mons.flatMap(() => [PH, '%']).concat([PH, '%'], q.mtOn ? ['Obtained / Total', '%'] : [])];
+  const addT = (row, cells) => q.mtOn ? row.slice(0, -1).concat(cells, row.slice(-1)) : row;   // test cells go before Status
+  const tCells = g => g.off || !g.mtT ? ['-', ''] : [g.ms + ' / ' + g.mtT, g.tp];
   const stat = p => p == null ? '' : p < LOW ? 'SHORTAGE' : 'OK';
     const plus = (p, pl) => p + (pl > p ? '+' + (pl - p) : '');
-  const body = subs.map(g => [titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
+  const body = subs.map(g => addT([titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
     mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
     g.off ? ['', '', 'Left subject']
       : useLv ? [g.pL + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
-      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]));
-  if(useLv) body.push(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? '' : '']));
-  body.push(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
+      : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]), tCells(g)));
+  if(useLv) body.push(addT(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? '' : '']), ['', '']));
+  body.push(addT(['Overall', ''].concat(mons.flatMap(t => { let p = 0, pl = 0, d = 0; live.forEach(g => { const m = g.months[t]; if(m && !m.off){ p += m.p; d += m.d; pl += (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; } }); return d ? [plus(p, pl) + ' / ' + d, pct1(pl, d)] : ['-', '']; }),
     useLv ? [gPL + ' / ' + gD, gpL == null ? '-' : gpL, gpL == null ? '' : gpL >= LOW ? '' : '']
-      : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']));
+      : [gP + ' / ' + gD, gp == null ? '-' : gp, short ? short + ' short' : 'OK']), live.some(g => g.mtT) ? [live.reduce((a, g) => a + g.ms, 0) + ' / ' + live.reduce((a, g) => a + g.mtT, 0), pct1(live.reduce((a, g) => a + g.ms, 0), live.reduce((a, g) => a + g.mtT, 0))] : ['-', '']));
   const pctCols = new Set(); mons.forEach((_, i) => pctCols.add(3 + i * 2)); pctCols.add(3 + mons.length * 2);
   const lvRow = useLv ? body.length - 2 : -1;
   P.table(doc, { startY:Y, margin:{ top:P.TOP, left:10, right:10, bottom:16 },
@@ -8038,6 +8040,7 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
   Y = doc.lastAutoTable.finalY + 3;
   Y = P.smallNote(doc, Y, 'Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + LOW + '%.' +
     (useLv ? ' Figures are shown as present+leave / held (e.g. 10+6 / 16 = 10 attended plus 6 approved leave days, out of 16 held). Each month\'s approved leave days (Leave In-Charge) are added to the lectures attended in every subject held that month, never more than the lectures held; all percentages and Status include leaves.' : '') +
+    (q.mtOn ? ' Monthly tests = marks obtained / total of the tests of the chosen months (a test marked Absent counts as 0; tests not entered are left out).' : '') +
     (scope() ? '' : ' Only the subjects taught by ' + (teacher || user) + ' are included.'));
   sigsFit(doc, Y, ['Class In-charge', 'HOD', 'Principal']);
 }
@@ -8045,7 +8048,8 @@ async function buildCards(){
   const all = zr.cls === '*';
   setProg(all ? 'Reading every section… (can take a minute)' : 'Reading the section…', 20);
   const q = all ? { from:zr.from, to:zr.to } : { from:zr.from, to:zr.to, cls:zr.cls };
-  const rows = window.JCWROWS ? await window.JCWROWS(q) : await reportRows(q);      // monthly workbooks + daily app
+  const rows = zr.mt ? await testRows(q) : window.JCWROWS ? await window.JCWROWS(q) : await reportRows(q);      // monthly workbooks + daily app (+ the monthly test marks when "Include monthly tests" is ticked)
+  q.mtOn = !!zr.mt;
   const S = sortStu(model(rows)).filter(s => all ? inOnly(s.cls) : clsK(s.cls) === clsK(zr.cls));   // students of an optional sheet who belong to another section are left out
   if(!S.length) throw new Error(all ? 'No students found for these sections.' : 'No students found for this section.');
   setProg('Making ' + S.length + ' pages…', 80);
