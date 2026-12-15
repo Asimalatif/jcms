@@ -4385,6 +4385,7 @@ async function monthlyRows(q, college){
 const rowKey = r => normC(r.cls) + '|' + subK(r.sub) + '|' + r.mon;
 /* for the Registers add-on: the same rows as the Attendance report (monthly workbooks + daily app, as chosen in
    "Attendance from"), plus the optional-subject sheet of the section (F.A-1 A -> F.A-1 Optional Subjects) */
+window.JCWCONTACTS = () => studentContacts();   // v8.59 parents' numbers for the one-page-per-student register
 window.JCWROWS = async q => {
   let rows = await getRows(q);
   const base = q.cls ? String(q.cls).split(' ')[0] : '';
@@ -5065,7 +5066,7 @@ function renderReports(){
     h += fld('Section', `<select id="rpCls" aria-label="Section">${secs.map(c => `<option ${c === rp.cls ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`);
     h += fld('Subject', `<select id="rpSub" aria-label="Subject"><option value="">All subjects</option>${subs.map(x => `<option value="${esc(x)}" ${x === rp.sub ? 'selected' : ''}>${esc(titleCase(x))}</option>`).join('')}</select>`);
   }
-  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' || rp.kind === 'att' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="0" max="100" value="${rp.below}">`) : ''}</div>${rp.kind === 'att' && rp.who !== 'stu' ? `<label class="ckrow"><input type="checkbox" id="rpMt" ${rp.mt ? 'checked' : ''}> Include monthly tests in the report</label>` : ''}</div>`;
+  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' || rp.kind === 'att' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="0" max="100" value="${rp.below}">`) : ''}</div>${rp.kind === 'att' && rp.who !== 'stu' ? `<label class="ckrow"><input type="checkbox" id="rpMt" ${rp.mt ? 'checked' : ''}> Include monthly tests in the report</label><label class="ckrow"><input type="checkbox" id="rpContact" ${rp.contact ? 'checked' : ''}> Add contact number (One page per student)</label>` : ''}</div>`;
   const second = rp.who !== 'stu' && rp.kind === 'att' ? 'One page per student'
     : rp.who !== 'stu' && rp.kind === 'tests' ? 'Result card of every student' : '';
   const csv = rp.kind === 'att' || rp.kind === 'short';
@@ -5135,7 +5136,7 @@ async function rpGo(btn){
   if(w === 'stu' && !rp.roll) return toast('Search and choose a student first.');
   if(w === 'sec' && !rp.cls) return toast('Choose a section first.');
   if(k === 'att' || k === 'short'){
-    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below }, base));
+    if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below, contact:!!rp.contact }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
     if(btn === 'parents' && k === 'att' && w !== 'stu') return rpCreate('pdf', Object.assign({ type:'college', cls:'', sub:'', roll:'', contacts:true, mt:false, title:w === 'sec' ? rp.cls : glabel }, { only:w === 'sec' ? [rp.cls] : only }));
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
@@ -7477,6 +7478,7 @@ document.addEventListener('change', ev => {
   if(t.id === 'adept'){ aF.dept = t.value; return refreshABody(); }
   if(t.id === 'fdept'){ fr.dept = t.value; return refreshFree(); }
   if(t.id === 'rpMt'){ rp.mt = t.checked; return; }
+  if(t.id === 'rpContact'){ rp.contact = t.checked; return; }
   if(t.id === 'wrMon'){ wr.mon = t.value; store.set('wr', wr); return; }
   if(t.id === 'tpMon'){ tp.mon = t.value; store.set('tp', tp); return; }
   if(t.id === 'tpN'){ tp.n = Number(t.value) || 3; store.set('tp', tp); return; }
@@ -7723,7 +7725,7 @@ window.JCWREG = {
   busy: () => busy,
   async find(q){ const r = await call({ action:'reg_find', q }, 45000); return r.list || []; },
   /** cfg: { kind:'daily'|'cards'|'tests', who:'sec'|'stu', cls, sub, from, to, roll, name, scls } */
-  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'', below:null }, cfg); return create(!!everyStudent); }
+  run(cfg, everyStudent){ Object.assign(zr, { sub:'', roll:'', name:'', scls:'', only:null, glabel:'', below:null, contact:false }, cfg); return create(!!everyStudent); }
 };
 
 /* ---------- create ---------- */
@@ -7986,6 +7988,7 @@ function studentHead(doc, title, s, q){
   doc.setFontSize(19); doc.setTextColor(...C.INK); doc.text(String(s.name || '-'), 14, Y + 12);
   const mine = scope() ? '' : [...new Set(Object.values(s.subs).filter(g => !g.off).map(g => titleCase(g.sub)))].sort().join(', ');   // teacher side: name the subject
   const pairs = [['Enroll#', s.roll], ['Class - Section', s.cls + (s.guest ? ' (Guest from ' + s.guest + ')' : '')], ['Months', rangeTxt(q.from, q.to)]];
+  const ph = q.cmap && q.cmap[String(s.roll || '').toUpperCase().replace(/[^A-Z0-9]/g, '')]; if(q.cmap) pairs.push(['Contact', ph ? String(ph).split('\n').join('  ·  ') : '-']);
   if(mine) pairs.push(['Subject (' + (teacher || user) + ' only)', mine]);
   return P.infoGrid(doc, Y + 15, pairs, pairs.length) + 3;
 }
@@ -8053,6 +8056,12 @@ async function buildCards(){
   await new Promise(res => setTimeout(res, 30));
   const doc = P.newDoc('landscape'), mons = monthsIn(zr.from, zr.to);
   let LVS = null;
+  if(zr.contact){
+    setProg('Reading parents\' numbers…', 60);
+    if(!window.JCWCONTACTS) throw new Error('Reload the app, then try again.');
+    q.cmap = await window.JCWCONTACTS();
+    if(!Object.keys(q.cmap).length) throw new Error('No phone numbers found in the STUDENT CONTACT column of Transform-ALL-COLLEGE-STRENGTH.');
+  }
   setProg('Reading approved leaves…', 70);
   try{ LVS = (await call({ action:'shr_leaves', mons }, 120000)).leaves || null; }
   catch(e){ toast('Approved leaves could not be read (' + e.message + '). The registers are made without them.'); }
