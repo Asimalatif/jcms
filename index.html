@@ -2304,7 +2304,6 @@ const HINTS = [
  ['#rpQ,[data-xrps]','Student','Type part of the name, father name or roll number and tap the student. All sections are searched.','reports'],
  ['#rpFrom,#rpTo','Months','From which month to which month. September to now = the whole session so far.','reports'],
  ['#rpBelow','Shortage limit','Students below this percentage are listed (73 by default).','reports'],
- ['#rpParents','Parents contact list','The same plain list (roll no, name, father name, percentage, remarks) with the students\' phone numbers, to phone the parents of students below the Below % limit. Needs internet; the account must be allowed to read Approved leaves numbers.','reports'],
  ['#rpPdf','Create PDF','Makes the report as a PDF and opens the share menu (download on a laptop).','reports'],
  ['#rpCsv','Excel','The same data as a file Excel and Google Sheets can open.','reports'],
  ['[data-xq]','Shortcut','One-tap report with no choices to make.','reports'],
@@ -4950,7 +4949,7 @@ async function rpCreate(kind, preset){
   if(q.type === 'student' && !q.roll) return toast('Choose a student first.');
   if(q.type === 'class' && (!q.cls || q.cls === '*')) return toast('Choose a section first.');
   if(rpBusy) return;
-  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv'), $q('#rpParents')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
+  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
   toast('Preparing the report…');
   try{
     if(kind === 'pdf') await P.libs();
@@ -5066,12 +5065,11 @@ function renderReports(){
     h += fld('Section', `<select id="rpCls" aria-label="Section">${secs.map(c => `<option ${c === rp.cls ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`);
     h += fld('Subject', `<select id="rpSub" aria-label="Subject"><option value="">All subjects</option>${subs.map(x => `<option value="${esc(x)}" ${x === rp.sub ? 'selected' : ''}>${esc(titleCase(x))}</option>`).join('')}</select>`);
   }
-  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' || rp.kind === 'att' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="0" max="100" value="${rp.below}">`) : ''}</div>${rp.kind === 'att' && rp.who !== 'stu' ? `<label class="ckrow"><input type="checkbox" id="rpMt" ${rp.mt ? 'checked' : ''}> Include monthly tests in the report</label><label class="ckrow"><input type="checkbox" id="rpContact" ${rp.contact ? 'checked' : ''}> Add contact number (One page per student)</label>` : ''}</div>`;
+  h += `<div class="frow">${fld(rpOneMonthOnly() ? 'Month' : 'From', monSel('rpFrom', rp.from, mons))}${rpOneMonthOnly() ? '' : fld('To', monSel('rpTo', rp.to, mons))}${rp.kind === 'short' || rp.kind === 'att' ? fld('Below %', `<input id="rpBelow" class="sq" type="number" inputmode="numeric" min="0" max="100" value="${rp.below}">`) : ''}</div>${rp.kind === 'att' && rp.who !== 'stu' ? `<label class="ckrow"><input type="checkbox" id="rpMt" ${rp.mt ? 'checked' : ''}> Include monthly tests in the report</label><label class="ckrow"><input type="checkbox" id="rpContact" ${rp.contact ? 'checked' : ''}> Add contact number (parents' phone) to the report</label>` : ''}</div>`;
   const second = rp.who !== 'stu' && rp.kind === 'att' ? 'One page per student'
     : rp.who !== 'stu' && rp.kind === 'tests' ? 'Result card of every student' : '';
   const csv = rp.kind === 'att' || rp.kind === 'short';
   h += `<div class="acts2"><button class="btn primary" type="button" id="rpPdf" ${rpBusy ? 'disabled' : ''}>${I.doc}Create PDF</button>${second ? `<button class="btn" type="button" id="rpCards" ${rpBusy ? 'disabled' : ''}>${second}</button>` : ''}${csv ? `<button class="btn" type="button" id="rpCsv" ${rpBusy ? 'disabled' : ''}>Excel</button>` : ''}</div>
-    ${rp.kind === 'att' && rp.who !== 'stu' ? `<div class="acts2"><button class="btn" type="button" id="rpParents" ${rpBusy ? 'disabled' : ''}>${I.alert}Parents contact list</button></div>` : ''}
     <div id="rpProg"></div>
     <div class="rnote">${scope ? 'Taken from the college sheets, updated every time a teacher saves.' : 'Only your own subjects are included.'}${rp.kind === 'att' || rp.kind === 'short' ? '' : ' Needs internet.'} Held = lectures delivered, Present = lectures attended.</div></section>`;
   h += wrCard();
@@ -5138,16 +5136,15 @@ async function rpGo(btn){
   if(k === 'att' || k === 'short'){
     if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below, contact:!!rp.contact }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
-    if(btn === 'parents' && k === 'att' && w !== 'stu') return rpCreate('pdf', Object.assign({ type:'college', cls:'', sub:'', roll:'', contacts:true, mt:false, title:w === 'sec' ? rp.cls : glabel }, { only:w === 'sec' ? [rp.cls] : only }));
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
     if(w === 'stu') return rpCreate(kind, { type:'student', cls:'', sub:'', roll:rp.roll, name:rp.name });
     if(w === 'sec') return rpCreate(kind, { type:'class', cls:rp.cls, sub:rp.sub, roll:'' });
-    return rpCreate(kind, { type:'college', cls:'', sub:'', roll:'', title:glabel, only });
+    return rpCreate(kind, { type:'college', cls:'', sub:'', roll:'', title:glabel, only, contacts:!!rp.contact });
   }
   if(k === 'daily') return regRun(Object.assign({ kind:'daily', who:w === 'stu' ? 'stu' : 'sec', cls:w === 'all' ? '*' : rp.cls, sub:w === 'sec' ? rp.sub : '', roll:rp.roll, name:rp.name, scls:rp.scls }, base));
   return regRun(Object.assign({ kind:'tests', who:w === 'all' ? 'sec' : w, cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:rp.roll, name:rp.name, scls:rp.scls }, base), btn === 'cards');
 }
-function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards', '#rpParents'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
+function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
 async function regRun(cfg, every){
   if(!window.JCWREG) return toast('This report needs the Registers add-on. Reload the app.');
   rpBusy = true; rpBtns(true);
@@ -7340,7 +7337,6 @@ document.addEventListener('click', ev => {
   if(t.closest('#rpPdf')) return rpGo('pdf');
   if(t.closest('#rpCsv')) return rpGo('csv');
   if(t.closest('#rpCards')) return rpGo('cards');
-  if(t.closest('#rpParents')) return rpGo('parents');
   if((b = t.closest('[data-xq]'))) return quickReport(b.dataset.xq);
   if((b = t.closest('[data-xwt]'))){ const w = workList[Number(b.dataset.xwt)]; if(w) openTT(w.name, w.rows); return; }
   if(t.closest('#xTtPdf')) return P.run(ttPdf);
