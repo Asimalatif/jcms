@@ -2304,6 +2304,7 @@ const HINTS = [
  ['#rpQ,[data-xrps]','Student','Type part of the name, father name or roll number and tap the student. All sections are searched.','reports'],
  ['#rpFrom,#rpTo','Months','From which month to which month. September to now = the whole session so far.','reports'],
  ['#rpBelow','Shortage limit','Students below this percentage are listed (73 by default).','reports'],
+ ['#rpFull','Detailed report','The full whole-college report: a summary of every section, then each section with every subject\'s attendance (attended / held) and, if ticked, monthly tests. Red marks shortage by the Below % box.','reports'],
  ['#rpPdf','Create PDF','Makes the report as a PDF and opens the share menu (download on a laptop).','reports'],
  ['#rpCsv','Excel','The same data as a file Excel and Google Sheets can open.','reports'],
  ['[data-xq]','Shortcut','One-tap report with no choices to make.','reports'],
@@ -4682,6 +4683,35 @@ async function studentContacts(){
   Object.keys(r.contacts || {}).forEach(k => { out[rkey(k)] = r.contacts[k]; });
   return out;
 }
+/** the DETAILED whole-college report (button "Detailed report"): summary of sections, then every section with each subject's attendance and monthly tests */
+function multiClassPdfFull(S, q, title){
+  if(!S.length) throw new Error('No attendance found for this choice.');
+  // v8.18 "F.A-1 / F.A-2 Optional Subjects" are A + B sitting together, not sections: listed last, not numbered, not counted
+  const opt = c => /optional/i.test(c);
+  const C = P.C, secs = [...new Set(S.map(s => s.cls))].sort((a, b) => opt(a) - opt(b) || a.localeCompare(b, undefined, { numeric:true })), nReal = secs.filter(c => !opt(c)).length;
+  const doc = P.newDoc('landscape');
+  secs.forEach((c, i) => {
+    if(i) doc.addPage(); let y = P.TOP;
+    const part = S.filter(s => s.cls === c);
+    y = P.heading(doc, y, c, 'All subjects · ' + rangeTxt(q));
+    y = classTable(doc, part, Object.assign({}, q, { sub:'' }), y, c + ' · All subjects · ' + rangeTxt(q));
+    P.smallNote(doc, y, classLegend(q, part));
+  });
+  doc.addPage(); let Y = P.TOP;                                        // v8.24 the summary comes at the END, after every section
+  Y = P.heading(doc, Y, 'Complete Attendance & Test Report', title + ' · ' + rangeTxt(q) + ' · ' + nReal + ' section' + (nReal === 1 ? '' : 's'));
+  // the college totals count each student ONCE (her optional-subjects / guest rows joined to her own section)
+  const rolls = [...new Set(S.map(s => s.roll))];
+  Y = classBoxes(doc, Y, rolls.length < S.length ? rolls.flatMap(r => oneStudent(S, r)) : S, q);
+  const sum = secs.map(c => { const k = classStats(S.filter(s => s.cls === c), q); return { c, k }; });
+  P.table(doc, { startY:Y, head:[['#', 'Section', 'Students', 'Attendance %', 'Students below ' + q.below + '%'].concat(q.mt === false ? [] : ['Monthly tests %'])],
+    body:sum.map((x, i) => [opt(x.c) ? '–' : i + 1, opt(x.c) ? x.c + ' (A + B together, not a separate section)' : x.c, x.k.n, x.k.pct == null ? '-' : x.k.pct + '%',x.k.short].concat(q.mt === false ? [] : [x.k.tp == null ? '-' : x.k.tp + '%'])),
+    columnStyles:{ 0:{ halign:'center', cellWidth:10 }, 2:{ halign:'center' }, 3:{ halign:'center' }, 4:{ halign:'center' }, 5:{ halign:'center' } },
+    didParseCell:h => { if(h.section !== 'body') return; const k = sum[h.row.index].k;
+      if(h.column.index === 3 && k.pct != null && k.pct < q.below) redCell(h, C);
+      if(h.column.index === 4 && k.short) h.cell.styles.textColor = C.RED; } });
+  P.finalize(doc);
+  return { doc, title:'Complete attendance report', file:'Complete_' + P.safe(title) + '_' + q.from + '-' + q.to + '.pdf' };
+}
 /* v8.30 college report = one plain list per section: # / Roll No / Student Name / Father Name / Percentage (highest first) / Remarks (empty, to write on).
    Nothing is coloured (the shortage % and fine policy change every year) and there is no summary page at the end.
    The "Below %" box decides WHO is listed: only students under that percentage; 0 = every student. */
@@ -4949,7 +4979,7 @@ async function rpCreate(kind, preset){
   if(q.type === 'student' && !q.roll) return toast('Choose a student first.');
   if(q.type === 'class' && (!q.cls || q.cls === '*')) return toast('Choose a section first.');
   if(rpBusy) return;
-  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
+  rpBusy = true; const btns = [$q('#rpPdf'), $q('#rpCsv'), $q('#rpFull')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
   toast('Preparing the report…');
   try{
     if(kind === 'pdf') await P.libs();
@@ -4978,6 +5008,7 @@ async function rpCreate(kind, preset){
       const r = q.type === 'shortage' ? shortageCsv(S, q) : detailCsv(rows, q);
       await deliverFile(new Blob(['﻿' + r.text], { type:'text/csv' }), r.file, r.title);
     } else {
+      if(q.type === 'college' && q.full){ await P.deliver(multiClassPdfFull(S, q, q.title || allLabel())); return; }
       if(q.type === 'college' && q.contacts){ toast('Reading parents\' numbers…'); q.contactMap = await studentContacts(); if(!Object.keys(q.contactMap).length) throw new Error('No phone numbers found in the STUDENT CONTACT column of Transform-ALL-COLLEGE-STRENGTH.'); }
       if(q.type === 'college'){                                       // v8.30 the college list has a Father Name column
         toast('Reading father names…');
@@ -5070,6 +5101,7 @@ function renderReports(){
     : rp.who !== 'stu' && rp.kind === 'tests' ? 'Result card of every student' : '';
   const csv = rp.kind === 'att' || rp.kind === 'short';
   h += `<div class="acts2"><button class="btn primary" type="button" id="rpPdf" ${rpBusy ? 'disabled' : ''}>${I.doc}Create PDF</button>${second ? `<button class="btn" type="button" id="rpCards" ${rpBusy ? 'disabled' : ''}>${second}</button>` : ''}${csv ? `<button class="btn" type="button" id="rpCsv" ${rpBusy ? 'disabled' : ''}>Excel</button>` : ''}</div>
+    ${rp.kind === 'att' && rp.who === 'all' ? `<div class="acts2"><button class="btn" type="button" id="rpFull" ${rpBusy ? 'disabled' : ''}>${I.doc}Detailed report (every subject${rp.mt ? ' + monthly tests' : ''})</button></div>` : ''}
     <div id="rpProg"></div>
     <div class="rnote">${scope ? 'Taken from the college sheets, updated every time a teacher saves.' : 'Only your own subjects are included.'}${rp.kind === 'att' || rp.kind === 'short' ? '' : ' Needs internet.'} Held = lectures delivered, Present = lectures attended.</div></section>`;
   h += wrCard();
@@ -5136,6 +5168,7 @@ async function rpGo(btn){
   if(k === 'att' || k === 'short'){
     if(btn === 'cards') return regRun(Object.assign({ kind:'cards', who:'sec', cls:w === 'all' ? '*' : rp.cls, below:rp.below, contact:!!rp.contact, mt:!!rp.mt }, base));
     const kind = btn === 'csv' ? 'csv' : 'pdf';
+    if(btn === 'full' && k === 'att' && w === 'all') return rpCreate('pdf', { type:'college', cls:'', sub:'', roll:'', title:glabel, only, full:true });
     if(k === 'short') return rpCreate(kind, Object.assign({ type:'shortage', cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:'' }, w === 'all' ? { only, title:glabel } : {}));
     if(w === 'stu') return rpCreate(kind, { type:'student', cls:'', sub:'', roll:rp.roll, name:rp.name });
     if(w === 'sec') return rpCreate(kind, { type:'class', cls:rp.cls, sub:rp.sub, roll:'' });
@@ -5144,7 +5177,7 @@ async function rpGo(btn){
   if(k === 'daily') return regRun(Object.assign({ kind:'daily', who:w === 'stu' ? 'stu' : 'sec', cls:w === 'all' ? '*' : rp.cls, sub:w === 'sec' ? rp.sub : '', roll:rp.roll, name:rp.name, scls:rp.scls }, base));
   return regRun(Object.assign({ kind:'tests', who:w === 'all' ? 'sec' : w, cls:w === 'all' ? '*' : rp.cls, sub:w === 'all' ? '' : rp.sub, roll:rp.roll, name:rp.name, scls:rp.scls }, base), btn === 'cards');
 }
-function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
+function rpBtns(on){ ['#rpPdf', '#rpCsv', '#rpCards', '#rpFull'].forEach(s => { const b = $q(s); if(b) b.disabled = on; }); }
 async function regRun(cfg, every){
   if(!window.JCWREG) return toast('This report needs the Registers add-on. Reload the app.');
   rpBusy = true; rpBtns(true);
@@ -7337,6 +7370,7 @@ document.addEventListener('click', ev => {
   if(t.closest('#rpPdf')) return rpGo('pdf');
   if(t.closest('#rpCsv')) return rpGo('csv');
   if(t.closest('#rpCards')) return rpGo('cards');
+  if(t.closest('#rpFull')) return rpGo('full');
   if((b = t.closest('[data-xq]'))) return quickReport(b.dataset.xq);
   if((b = t.closest('[data-xwt]'))){ const w = workList[Number(b.dataset.xwt)]; if(w) openTT(w.name, w.rows); return; }
   if(t.closest('#xTtPdf')) return P.run(ttPdf);
