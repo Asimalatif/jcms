@@ -8047,8 +8047,9 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
   const stat = p => p == null ? '' : p < LOW ? 'SHORTAGE' : 'OK';
     const plus = (p, pl) => p + (pl > p ? '+' + (pl - p) : '');
   const body = subs.map(g => addT([titleCase(g.sub) + (g.off ? ' (left)' : ''), g.teacher || ''].concat(
-    mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
+    mons.flatMap(t => { const m = g.months[t]; if(!m) return ['-', '']; if(m.off) return ['left', '']; if(!m.d) return ['N/R', '']; const pl = (useLv && m.d) ? Math.min(m.d, m.p + (lv[t] || 0)) : m.p; return [plus(m.p, pl) + ' / ' + m.d, m.d ? pct1(pl, m.d) : '-']; }),
     g.off ? ['', '', 'Left subject']
+      : !g.d ? ['N/R', '', '']
       : useLv ? [g.pL + ' / ' + g.d, g.pctL == null ? '-' : g.pctL, stat(g.pctL)]
       : [g.p + ' / ' + g.d, g.pct == null ? '-' : g.pct, stat(g.pct)]), tCells(g)));
   if(useLv) body.push(addT(['Approved leave days', 'Leave In-Charge'].concat(mons.flatMap(t => [lv[t] ? String(lv[t]) : '-', '']), ['', '', LT ? '' : '']), ['', '']));
@@ -8069,10 +8070,10 @@ function studentSessionPage(doc, s, mons, first, q, LVS){
       if(pctCols.has(h.column.index) && v !== '' && v !== '-' && Number(v) < LOW){ h.cell.styles.textColor = C.RED; h.cell.styles.fillColor = C.REDBG; h.cell.styles.fontStyle = 'bold'; }
       if(/SHORTAGE|short$|^Fine$/.test(v)){ h.cell.styles.textColor = C.RED; h.cell.styles.fontStyle = 'bold'; }
       if(v === 'OK' || v === 'No fine') h.cell.styles.textColor = C.GREEN;
-      if(v === 'left'){ h.cell.styles.textColor = [150, 156, 168]; h.cell.styles.fontStyle = 'italic'; }
+      if(v === 'left' || v === 'N/R'){ h.cell.styles.textColor = [150, 156, 168]; h.cell.styles.fontStyle = 'italic'; }
     } });
   Y = doc.lastAutoTable.finalY + 3;
-  Y = P.smallNote(doc, Y, 'Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + LOW + '%.' +
+  Y = P.smallNote(doc, Y, 'N/R = not received (the teacher has not marked that month yet). Present = lectures attended, Held = lectures delivered (for a guest: lectures in which she was marked). Only P counts as attended. Minimum required: ' + LOW + '%.' +
     (useLv ? ' Figures are shown as present+leave / held (e.g. 10+6 / 16 = 10 attended plus 6 approved leave days, out of 16 held). Each month\'s approved leave days (Leave In-Charge) are added to the lectures attended in every subject held that month, never more than the lectures held; all percentages and Status include leaves.' : '') +
     (q.mtOn ? ' Monthly tests = marks obtained / total of the tests of the chosen months (a test marked Absent counts as 0; tests not entered are left out).' : '') +
     (scope() ? '' : ' Only the subjects taught by ' + (teacher || user) + ' are included.'));
