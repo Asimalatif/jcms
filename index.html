@@ -4385,6 +4385,7 @@ async function monthlyRows(q, college){
 const rowKey = r => normC(r.cls) + '|' + subK(r.sub) + '|' + r.mon;
 /* for the Registers add-on: the same rows as the Attendance report (monthly workbooks + daily app, as chosen in
    "Attendance from"), plus the optional-subject sheet of the section (F.A-1 A -> F.A-1 Optional Subjects) */
+window.JCWISLEFT = async () => { const T = await trData(); return r => !!(T && T.left && T.left.has(rkey(r))); };   // students of the 'Left Students' sheet are not in any report
 window.JCWCONTACTS = () => studentContacts();   // v8.59 parents' numbers for the one-page-per-student register
 window.JCWROWS = async q => {
   let rows = await getRows(q);
@@ -8083,8 +8084,9 @@ async function buildCards(){
   const all = zr.cls === '*';
   setProg(all ? 'Reading every section… (can take a minute)' : 'Reading the section…', 20);
   const q = all ? { from:zr.from, to:zr.to } : { from:zr.from, to:zr.to, cls:zr.cls };
-  const rows = zr.mt ? await testRows(q) : window.JCWROWS ? await window.JCWROWS(q) : await reportRows(q);      // monthly workbooks + daily app (+ the monthly test marks when "Include monthly tests" is ticked)
+  let rows = zr.mt ? await testRows(q) : window.JCWROWS ? await window.JCWROWS(q) : await reportRows(q);      // monthly workbooks + daily app (+ the monthly test marks when "Include monthly tests" is ticked)
   q.mtOn = !!zr.mt;
+  if(window.JCWISLEFT){ const isLeft = await window.JCWISLEFT(); rows = rows.map(r => Object.assign({}, r, { st:r.st.filter(x => !isLeft(x[0])) })).filter(r => r.st.length); }   // left students (strength sheet 'Left Students') get no register
   const S = sortStu(model(rows)).filter(s => all ? inOnly(s.cls) : clsK(s.cls) === clsK(zr.cls));   // students of an optional sheet who belong to another section are left out
   if(!S.length) throw new Error(all ? 'No students found for these sections.' : 'No students found for this section.');
   setProg('Making ' + S.length + ' pages…', 80);
