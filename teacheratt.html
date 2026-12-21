@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="inksaver.js"></script><script src="jcwout.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6B3423">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>JCMS · Teacher attendance</title>
+<style>
+:root{--bg:#F7EDEA;--surface:#fff;--ink:#2B1912;--muted:#7C6159;--line:#E2C0B8;--brown:#6B3423;
+  --pos:#0E8A5F;--pos-bg:#E3F4EC;--neg:#C0392B;--neg-bg:#FDE3E1;--mid:#B4740E;--mid-bg:#FFF2DA;--shadow:0 1px 2px rgba(74,36,24,.06),0 4px 16px rgba(74,36,24,.07)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:40px}
+button,select,input{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:10;background:linear-gradient(120deg,#4A2418,#8A4A35);color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:18px}header small{display:block;opacity:.85;font-size:12px}header .sp{flex:1}
+.tb{height:36px;border-radius:999px;border:0;background:rgba(255,255,255,.15);color:#fff;font-weight:700;padding:0 14px;text-decoration:none;display:inline-flex;align-items:center;font-size:13px}
+.wrap{max-width:900px;margin:0 auto;padding:12px 10px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;min-height:46px;line-height:1.15;font-size:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;cursor:pointer}
+.tabs button.on{background:var(--brown);border-color:var(--brown);color:#fff}
+.sec{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;margin-bottom:10px;box-shadow:var(--shadow);padding:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{height:42px;border:1.5px solid var(--line);border-radius:12px;padding:0 10px;background:#fff}
+input[type=search]{flex:1;min-width:150px}
+.btn{height:42px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:800;cursor:pointer}
+.btn.p{background:var(--brown);border-color:var(--brown);color:#fff}
+.sum{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px;font-weight:700}
+.sum span{border-radius:20px;padding:2px 10px;background:#f3e7e4}
+.dept{margin:14px 4px 6px;font-weight:800;color:var(--brown);font-size:13px;text-transform:uppercase}
+.t{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:9px 10px;margin-bottom:8px}
+.t b{font-size:15.5px}.t small{display:block;color:var(--muted)}
+.marks{display:grid;grid-template-columns:repeat(5,1fr) 44px;gap:6px;margin-top:7px}
+.m{height:44px;border-radius:11px;border:1.5px solid var(--line);background:#fff;font-weight:800;cursor:pointer}
+.m.on.P{background:var(--pos);border-color:var(--pos);color:#fff}
+.m.on.A{background:var(--neg);border-color:var(--neg);color:#fff}
+.m.on.L,.m.on.LT{background:var(--mid);border-color:var(--mid);color:#fff}
+.m.on.OD{background:var(--brown);border-color:var(--brown);color:#fff}
+.m.has{border-color:var(--mid);background:var(--mid-bg)}
+.note{border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13.5px}
+.note.bad{background:var(--neg-bg);color:var(--neg)}.note.mid{background:var(--mid-bg);color:var(--mid)}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--brown);color:#fff}td:first-child,th:first-child{text-align:left}
+.muted{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header><div><h1>Teacher attendance</h1><small id="hSub">Teaching faculty · Users sheet</small></div><span class="sp"></span><a class="tb" href="index.html">← App</a></header>
+<div class="wrap" id="app"><div class="sec">Loading…</div></div>
+<script src="jcwkit.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), esc = JCW.esc;
+const lsg = (k, d) => { try{ const v = localStorage.getItem('csa2_' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } };
+const lss = (k, v) => { try{ localStorage.setItem('csa2_' + k, JSON.stringify(v)); return true; }catch(e){ return false; } };
+const ME = String(lsg('user', '')).toLowerCase();
+const K = k => 'tat_' + k + '_' + ME;
+const MARKS = [['P','P','Present'], ['A','A','Absent'], ['L','L','Leave'], ['LT','Late','Late'], ['OD','Duty','Official duty']];
+const LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => iso(new Date());
+const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+
+const S = { tab:'mark', day:today(), month:today().slice(0, 7), q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
+let queue = lsg(K('queue'), {});                       /* 'date|teacher' -> record waiting to be sent */
+
+/* ---------- data: server copy (kept on the phone) + marks waiting to be sent ---------- */
+async function load(){
+  const m = S.month;
+  S.data = lsg(K('m_' + m), null);
+  if(!S.data){ const p = lsg(K('people'), null); if(p) S.data = { teachers:p.teachers, others:p.others, records:[], partial:true }; }
+  render();
+  if(!navigator.onLine){ S.err = ''; render(); return; }
+  try{
+    await flush();
+    const r = await JCW.api({ action:'tat_list', month:m }, 90000);
+    lss(K('m_' + m), r); lss(K('people'), { teachers:r.teachers, others:r.others });
+    if(m === S.month){ S.data = r; if(!Object.keys(queue).length) S.err = ''; }
+  }catch(e){ S.err = e.message; }
+  render();
+}
+function records(){                                    /* this month: 'date|teacher' -> record */
+  const out = {};
+  ((S.data && S.data.records) || []).forEach(r => { out[r.d + '|' + r.t] = r; });
+  Object.keys(queue).forEach(k => { if(queue[k].d.startsWith(S.month)) out[k] = queue[k]; });
+  return out;
+}
+function put(t, m, n){
+  const k = S.day + '|' + t;
+  queue[k] = { d:S.day, t, m, n, at:Date.now() };
+  if(!lss(K('queue'), queue)) S.err = 'This phone could not keep the mark. Stay online until it is sent.';
+}
+let sendP = null;                                      /* one send at a time; load() waits for it so it never reads older marks */
+function flush(){ if(!sendP) sendP = send().finally(() => { sendP = null; }); return sendP; }
+async function send(){
+  if(!navigator.onLine) return;
+  const sent = Object.assign({}, queue), keys = Object.keys(sent);
+  if(!keys.length) return;
+  S.sending = true; status();
+  try{
+    const r = await JCW.api({ action:'tat_save', records:keys.map(k => sent[k]) }, 120000);
+    const bad = new Set((r.skipped || []).map(x => x.d + '|' + x.t));
+    keys.forEach(k => {
+      if(queue[k] && queue[k].at === sent[k].at) delete queue[k];
+      const key = 'm_' + sent[k].d.slice(0, 7), c = lsg(K(key), null);          /* keep the phone's copy up to date */
+      if(c && !bad.has(k)){ c.records = c.records.filter(x => x.d + '|' + x.t !== k); if(sent[k].m) c.records.push(sent[k]); lss(K(key), c); if(sent[k].d.startsWith(S.month)) S.data = c; }
+    });
+    lss(K('queue'), queue);
+    S.err = bad.size ? 'Not saved: ' + r.skipped.map(x => x.t + ' (' + x.why + ')').join(', ') : '';
+  }catch(e){ S.err = e.message; }
+  S.sending = false; status();
+  if(!S.err && Object.keys(queue).length) later();
+}
+let timer = 0;
+const later = () => { clearTimeout(timer); timer = setTimeout(flush, 2500); };
+function status(){
+  const n = Object.keys(queue).length, el = $('#sync'); if(!el) return;
+  el.className = 'note ' + (S.err ? 'bad' : 'mid');
+  el.style.display = n || S.err ? '' : 'none';
+  el.textContent = S.err ? S.err + (n ? ' · ' + n + ' waiting on this phone.' : '') : S.sending ? 'Saving…' : navigator.onLine ? n + ' mark(s) waiting to be saved.' : 'No internet: ' + n + ' mark(s) kept on this phone. They are sent when internet returns (keep or reopen this page).';
+}
+
+/* ---------- screens ---------- */
+function filtered(){
+  const q = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return S.data.teachers.filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status)
+    && q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w)));
+}
+function pickers(){
+  const u = k => [...new Set(S.data.teachers.map(p => p[k]).filter(Boolean))].sort();
+  const sel = (id, all, list, cur) => `<select id="${id}"><option value="">${all}</option>${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  return sel('dept', 'All departments', u('dept'), S.dept) + sel('st', 'All staff', u('status'), S.status);
+}
+function render(){
+  const tabs = `<div class="tabs">${[['mark','Mark'], ['month','Month register'], ['who','Who is counted']].map(t => `<button type="button" data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
+  let body;
+  if(!S.data) body = `<div class="sec">${S.err ? esc(S.err) : navigator.onLine ? 'Loading…' : 'Open this page once with internet, then it works offline.'}</div>`;
+  else body = S.tab === 'mark' ? markHtml() : S.tab === 'month' ? monthHtml() : whoHtml();
+  $('#app').innerHTML = tabs + '<div id="sync" class="note mid" style="display:none"></div>' + body;
+  status(); wire();
+}
+function markHtml(){
+  return `<div class="sec"><div class="row"><button class="btn" type="button" id="prev" aria-label="Previous day">‹</button><input type="date" id="day" value="${S.day}" max="${today()}"><button class="btn" type="button" id="next" aria-label="Next day" ${S.day >= today() ? 'disabled' : ''}>›</button><b>${esc(nice(S.day))}</b></div>
+    <div class="row" style="margin-top:8px"><input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}">${pickers()}</div>
+    <div class="sum" id="sum"></div>
+    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="all">Mark the unmarked Present</button></div>
+    ${S.data.partial ? '<div class="muted">Marks already saved for this month are not on this phone yet.</div>' : ''}</div><div id="list">${listHtml()}</div>`;
+}
+function listHtml(){
+  const R = records(); let dept = null;
+  return filtered().map(p => {
+    const r = R[S.day + '|' + p.name] || {};
+    const head = p.dept !== dept ? `<div class="dept">${esc((dept = p.dept) || 'No department')}</div>` : '';
+    return head + `<div class="t" data-t="${esc(p.name)}"><b>${esc(p.name)}</b><small>${esc([p.desig, p.status].filter(Boolean).join(' · '))}${r.n ? ' · Note: ' + esc(r.n) : ''}</small>
+      <div class="marks">${MARKS.map(m => `<button type="button" class="m ${m[0]} ${r.m === m[0] ? 'on' : ''}" data-m="${m[0]}" title="${m[2]}" aria-pressed="${r.m === m[0]}">${m[1]}</button>`).join('')}<button type="button" class="m ${r.n ? 'has' : ''}" data-note title="Note" aria-label="Note">✎</button></div></div>`;
+  }).join('') || '<div class="sec">No teacher matches.</div>';
+}
+function summary(){
+  const el = $('#sum'); if(!el) return;
+  const R = records(), L = filtered(), c = {};
+  L.forEach(p => { const m = (R[S.day + '|' + p.name] || {}).m || ''; c[m] = (c[m] || 0) + 1; });
+  el.innerHTML = `<span>${L.length} teachers</span>` + MARKS.map(m => `<span>${m[2]} ${c[m[0]] || 0}</span>`).join('') + `<span>Not marked ${c[''] || 0}</span>`;
+}
+function register(){
+  const R = records(), L = filtered();
+  const days = [...new Set(Object.values(R).filter(r => r.m).map(r => r.d))].sort();
+  const rows = L.map(p => {
+    const c = { P:0, A:0, L:0, LT:0, OD:0 };
+    const cells = days.map(d => { const m = (R[d + '|' + p.name] || {}).m; if(m) c[m]++; return m ? LABEL[m] : ''; });
+    const n = c.P + c.A + c.L + c.LT + c.OD;
+    return { p, cells, c, pct:n ? Math.round(100 * (c.P + c.LT + c.OD) / n) + '%' : '–' };
+  });
+  return { days, rows };
+}
+function monthHtml(){
+  const G = register();
+  return `<div class="sec"><div class="row"><input type="month" id="month" value="${S.month}" max="${today().slice(0, 7)}">${pickers()}<input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}"></div>
+    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="pdf">PDF register</button><button class="btn" type="button" id="xl">Excel</button></div>
+    <div class="muted" style="margin-top:6px">${G.days.length} day(s) marked in ${esc(monthName(S.month))}. % = Present, Late and Duty out of the days marked.</div></div>
+    <div class="sec scroll"><table><thead><tr><th>Teacher</th><th>P</th><th>A</th><th>Leave</th><th>Late</th><th>Duty</th><th>%</th></tr></thead><tbody>${G.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${['P','A','L','LT','OD'].map(k => `<td>${r.c[k]}</td>`).join('')}<td><b>${r.pct}</b></td></tr>`).join('')}</tbody></table></div>`;
+}
+function whoHtml(){
+  const tbl = L => `<div class="scroll"><table><thead><tr><th>Name</th><th>Designation</th><th>Department</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.desig)}</td><td>${esc(p.dept)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="sec"><b>Counted: ${S.data.teachers.length} teaching faculty</b><div class="muted">Taken from the Designation column of the Users sheet. To add or remove someone, correct it there (changes show within 10 minutes).</div>${tbl(S.data.teachers)}</div>
+    <div class="sec"><b>Not counted: ${S.data.others.length}</b>${tbl(S.data.others)}</div>`;
+}
+
+/* ---------- PDF / Excel ---------- */
+const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['P', 'A', 'L', 'Late', 'Duty', '%']);
+const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [r.c.P, r.c.A, r.c.L, r.c.LT, r.c.OD, r.pct]));
+const fileName = ext => 'Teacher Attendance ' + monthName(S.month) + ' as on ' + today() + '.' + ext;
+async function exportFile(kind){
+  const G = register(), title = 'Teacher Attendance Register, ' + monthName(S.month);
+  if(!G.days.length){ JCW.toast('No attendance is marked in this month.'); return; }
+  try{
+    JCW.toast('Preparing…');
+    if(kind === 'xl'){ const f = await JCW.xlsx([{ name:'Register', title, rows:[HEADS(G)].concat(LINES(G)) }], fileName('xlsx')); JCW.offer(f.blob, f.name, title); return; }
+    await JCW.libs();
+    const doc = JCW.newDoc('landscape');
+    const Y = JCW.heading(doc, JCW.TOP, title, [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty');
+    JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
+      styles:{ fontSize:6.6, cellPadding:0.8, halign:'center', lineWidth:0.1 }, headStyles:{ fontSize:6.6, halign:'center' },
+      columnStyles:{ 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } } });
+    JCW.finalize(doc);
+    JCW.offer(doc.output('blob'), fileName('pdf'), title);
+  }catch(e){ JCW.toast(e.message); }
+}
+
+/* ---------- events ---------- */
+function goDay(d){ if(!d || d > today()) return; S.day = d; if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load(); } else render(); }
+function wire(){
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab === 'mark' && S.day.slice(0, 7) !== S.month) S.day = S.month === today().slice(0, 7) ? today() : S.month + '-01'; render(); });
+  const on = (id, ev, fn) => { const e = $('#' + id); if(e) e[ev] = fn; };
+  const step = n => { const d = new Date(S.day + 'T12:00'); d.setDate(d.getDate() + n); goDay(iso(d)); };
+  on('prev', 'onclick', () => step(-1)); on('next', 'onclick', () => step(1));
+  on('day', 'onchange', e => goDay(e.target.value));
+  on('month', 'onchange', e => { if(e.target.value){ S.month = e.target.value; load(); } });
+  on('q', 'oninput', e => { S.q = e.target.value; if(S.tab === 'mark'){ $('#list').innerHTML = listHtml(); summary(); } });
+  on('q', 'onchange', () => { if(S.tab === 'month') render(); });
+  on('dept', 'onchange', e => { S.dept = e.target.value; render(); });
+  on('st', 'onchange', e => { S.status = e.target.value; render(); });
+  on('pdf', 'onclick', () => exportFile('pdf')); on('xl', 'onclick', () => exportFile('xl'));
+  on('all', 'onclick', () => {
+    const R = records(), L = filtered().filter(p => !(R[S.day + '|' + p.name] || {}).m);
+    if(!L.length || !confirm('Mark ' + L.length + ' teacher(s) Present for ' + nice(S.day) + '?')) return;
+    L.forEach(p => put(p.name, 'P', (R[S.day + '|' + p.name] || {}).n || ''));
+    render(); later();
+  });
+  on('list', 'onclick', e => {
+    const b = e.target.closest('button'), card = e.target.closest('[data-t]'); if(!b || !card) return;
+    const t = card.dataset.t, r = records()[S.day + '|' + t] || {};
+    if(b.hasAttribute('data-note')){
+      const n = prompt('Note for ' + t, r.n || ''); if(n === null) return;
+      if(n.trim() && !r.m){ alert('Mark P, A, L, Late or Duty first, then add the note.'); return; }
+      put(t, r.m || '', n.trim());
+    } else put(t, r.m === b.dataset.m ? '' : b.dataset.m, r.n || '');       /* tap again to clear */
+    const y = window.scrollY; $('#list').innerHTML = listHtml(); window.scrollTo(0, y); summary(); status(); later();
+  });
+  summary();
+}
+window.addEventListener('online', () => load());
+window.addEventListener('offline', status);
+if(!ME) $('#app').innerHTML = '<div class="sec">Sign in to the attendance app first, then come back here.</div>';
+else load();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
