@@ -3720,7 +3720,7 @@ function lowRow(x){
 /* v8.19 services the admin switched on for this login (e.g. a computer assistant): one button per page */
 const SVC_PAGES = { admission:['Admissions', 'admission.html'], idcards:['Student ID (chest) cards', 'idcards.html'], certificates:['Provisional certificates', 'certificates.html'],
   board:['Board results', 'board.html'], duties:['Exam duty lists', 'duties.html'], collegereports:['College reports', 'reports.html'], shortage:['Attendance shortage', 'shortage.html'],
-  leaves:['Approved leaves', 'leaves.html'], recordsummary:['Marked-Missed entries', 'recordsummary.html'], admintools:['Admin tools', 'admintools.html'], physical:['Physical verification (my duty)', 'physical.html'], whatsapp:['WhatsApp Lookup (Chief Proctor)', 'whatsapp.html'] };
+  leaves:['Approved leaves', 'leaves.html'], recordsummary:['Marked-Missed entries', 'recordsummary.html'], admintools:['Admin tools', 'admintools.html'], teacheratt:['Teacher attendance', 'teacheratt.html'], physical:['Physical verification (my duty)', 'physical.html'], whatsapp:['WhatsApp Lookup (Chief Proctor)', 'whatsapp.html'] };
 /* physical verification duty of this login (PhysicalVerification.gs → whoami.pvd): her team's area, filled in on physical.html */
 function pvCard(){
   const L = store.get('pvd', []); if(!Array.isArray(L) || !L.length) return '';
@@ -6493,7 +6493,9 @@ let hc = null, rinfo = null;
 function adminExtraCards(){
   if(scope !== 'all') return '';
   const page = studentPageUrl();
-  return `<div class="grid2" style="margin-top:12px">${shsCard()}${evCard()}${leftCard()}${isAdmin ? actCard() : ''}<section class="card"><h3>${I.doc} WhatsApp Lookup</h3>
+  return `<div class="grid2" style="margin-top:12px">${shsCard()}${evCard()}${leftCard()}${isAdmin ? actCard() : ''}<section class="card"><h3>${I.check} Teacher attendance</h3>
+      <div class="sub">Daily attendance of the teaching faculty (from the Users sheet): Present, Absent, Leave, Late or Official duty, also without internet, with a monthly register in PDF and Excel. For the admin and the Principal.</div>
+      <div class="acts2"><a class="btn primary" href="teacheratt.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open Teacher attendance</a></div></section><section class="card"><h3>${I.doc} WhatsApp Lookup</h3>
       <div class="sub">Find students by name, father's name or Enroll #, tick them, then share their section and mobile number on WhatsApp. For the Chief Proctor (the server checks this).</div>
       <div class="acts2"><a class="btn primary" href="whatsapp.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open WhatsApp Lookup</a></div></section>${isAdmin ? `<section class="card"><h3>${I.doc} Admissions</h3>
       <div class="sub">Add a new student or change an old admission (program, year, section, quota, roll no, subjects, marks). Saves go straight into Transform-ALL-COLLEGE-STRENGTH, also without internet. Then run <b>Sheets vs strength sheet</b> so the attendance sheets follow.</div>
