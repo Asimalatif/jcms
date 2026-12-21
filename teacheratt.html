@@ -46,6 +46,10 @@ input[type=search]{flex:1;min-width:150px}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--brown);color:#fff}td:first-child,th:first-child{text-align:left}
 .muted{color:var(--muted);font-size:13px}
+.chip{height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
+.chip.on{background:var(--brown);border-color:var(--brown);color:#fff}
+label.who{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+label.who input{width:22px;height:22px;flex:none;accent-color:var(--brown)}label.who small{display:block;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -66,7 +70,7 @@ const today = () => iso(new Date());
 const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
 
-const S = { tab:'mark', day:today(), month:today().slice(0, 7), q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
+const S = { tab:'mark', day:today(), month:today().slice(0, 7), months:[today().slice(0, 7)], wq:'', busy:false, q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
 let queue = lsg(K('queue'), {});                       /* 'date|teacher' -> record waiting to be sent */
 
 /* ---------- data: server copy (kept on the phone) + marks waiting to be sent ---------- */
@@ -83,6 +87,39 @@ async function load(){
     if(m === S.month){ S.data = r; if(!Object.keys(queue).length) S.err = ''; }
   }catch(e){ S.err = e.message; }
   render();
+}
+async function loadMonths(){                            /* register: every ticked month, from the phone first, then the server */
+  render();
+  if(!navigator.onLine) return;
+  try{
+    await flush();
+    const r = await JCW.api({ action:'tat_list', months:S.months }, 120000);
+    r.months.forEach(m => lss(K('m_' + m), Object.assign({}, r, { months:[m], records:r.records.filter(x => x.d.startsWith(m)) })));
+    lss(K('people'), { teachers:r.teachers, others:r.others });
+    const cur = lsg(K('m_' + S.month), null);
+    if(S.data){ S.data.teachers = r.teachers; S.data.others = r.others; if(cur) S.data.records = cur.records; }
+    if(!Object.keys(queue).length) S.err = '';
+  }catch(e){ S.err = e.message; }
+  render();
+}
+const have = m => !!lsg(K('m_' + m), null);
+function recordsOf(m){
+  const out = {}, c = lsg(K('m_' + m), null);
+  ((c && c.records) || []).forEach(r => { out[r.d + '|' + r.t] = r; });
+  Object.keys(queue).forEach(k => { if(queue[k].d.startsWith(m)) out[k] = queue[k]; });
+  return out;
+}
+async function pick(name, on, why){
+  S.busy = true; render();
+  try{
+    const r = await JCW.api({ action:'tat_pick_save', name, on, why }, 90000);
+    S.data.teachers = r.teachers; S.data.others = r.others; S.err = '';
+    lss(K('people'), { teachers:r.teachers, others:r.others });
+    const c = lsg(K('m_' + S.month), null); if(c) lss(K('m_' + S.month), Object.assign(c, { teachers:r.teachers, others:r.others }));
+    JCW.toast(name + (on ? ' is counted.' : ' is not counted.'));
+  }catch(e){ S.err = e.message; }
+  S.busy = false;
+  const y = window.scrollY; render(); window.scrollTo(0, y);
 }
 function records(){                                    /* this month: 'date|teacher' -> record */
   const out = {};
@@ -166,60 +203,123 @@ function summary(){
   L.forEach(p => { const m = (R[S.day + '|' + p.name] || {}).m || ''; c[m] = (c[m] || 0) + 1; });
   el.innerHTML = `<span>${L.length} teachers</span>` + MARKS.map(m => `<span>${m[2]} ${c[m[0]] || 0}</span>`).join('') + `<span>Not marked ${c[''] || 0}</span>`;
 }
-function register(){
-  const R = records(), L = filtered();
+function register(month){
+  const R = recordsOf(month), L = filtered();
   const days = [...new Set(Object.values(R).filter(r => r.m).map(r => r.d))].sort();
   const rows = L.map(p => {
     const c = { P:0, A:0, L:0, LT:0, OD:0 };
     const cells = days.map(d => { const m = (R[d + '|' + p.name] || {}).m; if(m) c[m]++; return m ? LABEL[m] : ''; });
-    const n = c.P + c.A + c.L + c.LT + c.OD;
-    return { p, cells, c, pct:n ? Math.round(100 * (c.P + c.LT + c.OD) / n) + '%' : '–' };
+    return { p, cells, c, pct:pct(c) };
   });
-  return { days, rows };
+  return { month, days, rows };
+}
+function pct(c){ const n = c.P + c.A + c.L + c.LT + c.OD; return n ? Math.round(100 * (c.P + c.LT + c.OD) / n) + '%' : '–'; }
+/** all ticked months together: totals per teacher and the % of each month */
+function consolidated(){
+  const months = S.months.slice().sort(), regs = months.map(register);
+  const rows = filtered().map((p, i) => {
+    const c = { P:0, A:0, L:0, LT:0, OD:0 };
+    regs.forEach(g => Object.keys(c).forEach(k => { c[k] += g.rows[i].c[k]; }));
+    return { p, c, pct:pct(c), each:regs.map(g => g.rows[i].pct) };
+  });
+  return { months, regs, rows, days:regs.reduce((n, g) => n + g.days.length, 0) };
+}
+const shortMonth = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short', year:'2-digit' });
+const period = months => months.length === 1 ? monthName(months[0]) : months.map(shortMonth).join(', ');
+const onLeave = () => S.data.others.filter(p => p.teaching && (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
+const leaveLine = () => onLeave().length ? 'Not counted: ' + onLeave().map(p => p.name + (p.why ? ' (' + p.why + ')' : '')).join(', ') : '';
+function monthChips(){
+  const d = new Date(), list = [];
+  for(let i = 11; i >= 0; i--) list.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
+  return list.map(m => `<button type="button" class="chip ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
 }
 function monthHtml(){
-  const G = register();
-  return `<div class="sec"><div class="row"><input type="month" id="month" value="${S.month}" max="${today().slice(0, 7)}">${pickers()}<input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}"></div>
-    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="pdf">PDF register</button><button class="btn" type="button" id="xl">Excel</button></div>
-    <div class="muted" style="margin-top:6px">${G.days.length} day(s) marked in ${esc(monthName(S.month))}. % = Present, Late and Duty out of the days marked.</div></div>
-    <div class="sec scroll"><table><thead><tr><th>Teacher</th><th>P</th><th>A</th><th>Leave</th><th>Late</th><th>Duty</th><th>%</th></tr></thead><tbody>${G.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${['P','A','L','LT','OD'].map(k => `<td>${r.c[k]}</td>`).join('')}<td><b>${r.pct}</b></td></tr>`).join('')}</tbody></table></div>`;
+  const C = consolidated(), multi = C.months.length > 1, missing = C.months.filter(m => !have(m));
+  return `<div class="sec"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="row" style="margin-top:6px">${monthChips()}</div>
+    <div class="row" style="margin-top:8px">${pickers()}<input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}"></div>
+    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
+    <div class="muted" style="margin-top:6px">${C.days} day(s) marked in ${esc(period(C.months))}. % = Present, Late and Duty out of the days marked.</div>
+    ${missing.length ? `<div class="note mid" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
+    <div class="sec scroll"><table><thead><tr><th>Teacher</th><th>P</th><th>A</th><th>Leave</th><th>Late</th><th>Duty</th>${multi ? C.months.map(m => `<th>${shortMonth(m)}</th>`).join('') : ''}<th>${multi ? 'Total %' : '%'}</th></tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${['P','A','L','LT','OD'].map(k => `<td>${r.c[k]}</td>`).join('')}${multi ? r.each.map(x => `<td>${x}</td>`).join('') : ''}<td><b>${r.pct}</b></td></tr>`).join('')}</tbody></table>
+    ${leaveLine() ? `<div class="muted" style="margin-top:8px">${esc(leaveLine())}</div>` : ''}</div>`;
+}
+function whoRows(L, on){
+  const q = S.wq.toLowerCase().split(/\s+/).filter(Boolean);
+  return L.filter(p => q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w))).map(p =>
+    `<label class="who"><input type="checkbox" data-who="${esc(p.name)}" ${on ? 'checked' : ''} ${S.busy || !navigator.onLine ? 'disabled' : ''}><span><b>${esc(p.name)}</b><small>${esc([p.desig, p.dept, p.status].filter(Boolean).join(' · '))}${p.why ? ' · <b>' + esc(p.why) + '</b>' : ''}</small></span></label>`).join('') || '<div class="muted">Nobody.</div>';
 }
 function whoHtml(){
-  const tbl = L => `<div class="scroll"><table><thead><tr><th>Name</th><th>Designation</th><th>Department</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.desig)}</td><td>${esc(p.dept)}</td></tr>`).join('')}</tbody></table></div>`;
-  return `<div class="sec"><b>Counted: ${S.data.teachers.length} teaching faculty</b><div class="muted">Taken from the Designation column of the Users sheet. To add or remove someone, correct it there (changes show within 10 minutes).</div>${tbl(S.data.teachers)}</div>
-    <div class="sec"><b>Not counted: ${S.data.others.length}</b>${tbl(S.data.others)}</div>`;
+  const leave = S.data.others.filter(p => p.teaching), rest = S.data.others.filter(p => !p.teaching);
+  const box = (title, help, L, on) => `<div class="sec"><b>${title}: ${L.length}</b><div class="muted">${help}</div>${whoRows(L, on)}</div>`;
+  return `<div class="sec"><div class="row"><input type="search" id="wq" placeholder="Search name" value="${esc(S.wq)}"></div><div class="muted" style="margin-top:6px">${navigator.onLine ? 'Tick to count, untick to leave out (for example on medical leave). Saved at once; marks already given are kept.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
+    + box('Counted', 'Shown for marking and in the register.', S.data.teachers, true)
+    + (leave.length ? box('Teaching staff left out', 'Tick again when she is back.', leave, false) : '')
+    + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false) + '</div>';
 }
 
 /* ---------- PDF / Excel ---------- */
 const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['P', 'A', 'L', 'Late', 'Duty', '%']);
 const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [r.c.P, r.c.A, r.c.L, r.c.LT, r.c.OD, r.pct]));
-const fileName = ext => 'Teacher Attendance ' + monthName(S.month) + ' as on ' + today() + '.' + ext;
+const CHEADS = C => ['Teacher', 'Designation', 'Department', 'P', 'A', 'L', 'Late', 'Duty'].concat(C.months.map(shortMonth), ['Total %']);
+const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept, r.c.P, r.c.A, r.c.L, r.c.LT, r.c.OD].concat(r.each, [r.pct]));
+const fileName = (C, ext) => 'Teacher Attendance ' + (C.months.length === 1 ? monthName(C.months[0]) : 'Consolidated ' + shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
+function monthTable(doc, G, Y){
+  JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
+    styles:{ fontSize:6.6, cellPadding:0.8, halign:'center', lineWidth:0.1 }, headStyles:{ fontSize:6.6, halign:'center' },
+    columnStyles:{ 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } } });
+}
 async function exportFile(kind){
-  const G = register(), title = 'Teacher Attendance Register, ' + monthName(S.month);
-  if(!G.days.length){ JCW.toast('No attendance is marked in this month.'); return; }
+  if(S.months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
+  const C = consolidated(), multi = C.months.length > 1;
+  const title = 'Teacher Attendance ' + (multi ? 'Consolidated Report' : 'Register') + ', ' + period(C.months);
+  if(!C.days){ JCW.toast('No attendance is marked in the chosen month(s).'); return; }
+  const marked = C.regs.filter(g => g.days.length);
   try{
     JCW.toast('Preparing…');
-    if(kind === 'xl'){ const f = await JCW.xlsx([{ name:'Register', title, rows:[HEADS(G)].concat(LINES(G)) }], fileName('xlsx')); JCW.offer(f.blob, f.name, title); return; }
+    if(kind === 'xl'){
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g)) }));
+      if(multi) sheets.unshift({ name:'Consolidated', title, rows:[CHEADS(C)].concat(CLINES(C)) });
+      const f = await JCW.xlsx(sheets, fileName(C, 'xlsx')); JCW.offer(f.blob, f.name, title); return;
+    }
     await JCW.libs();
     const doc = JCW.newDoc('landscape');
-    const Y = JCW.heading(doc, JCW.TOP, title, [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty');
-    JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
-      styles:{ fontSize:6.6, cellPadding:0.8, halign:'center', lineWidth:0.1 }, headStyles:{ fontSize:6.6, halign:'center' },
-      columnStyles:{ 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } } });
+    const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
+    let Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
+    if(multi){
+      JCW.table(doc, { startY:Y, head:[CHEADS(C)], body:CLINES(C).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
+        styles:{ fontSize:C.months.length > 6 ? 6.6 : 7.8, cellPadding:1, halign:'center', lineWidth:0.1 }, headStyles:{ halign:'center' },
+        columnStyles:{ 0:{ halign:'left' }, 1:{ halign:'left' }, 2:{ halign:'left' } } });
+      marked.forEach(g => { doc.addPage(); monthTable(doc, g, JCW.heading(doc, JCW.TOP, 'Daily register, ' + monthName(g.month), sub)); });
+    } else monthTable(doc, C.regs[0], Y);
     JCW.finalize(doc);
-    JCW.offer(doc.output('blob'), fileName('pdf'), title);
+    JCW.offer(doc.output('blob'), fileName(C, 'pdf'), title);
   }catch(e){ JCW.toast(e.message); }
 }
 
 /* ---------- events ---------- */
 function goDay(d){ if(!d || d > today()) return; S.day = d; if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load(); } else render(); }
+function wireWho(){
+  document.querySelectorAll('[data-who]').forEach(c => c.onchange = () => {
+    if(c.checked){ pick(c.dataset.who, true, ''); return; }
+    const why = prompt('Why is ' + c.dataset.who + ' not counted?', 'Medical leave');
+    if(why === null){ c.checked = true; return; }
+    pick(c.dataset.who, false, why.trim());
+  });
+}
 function wire(){
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab === 'mark' && S.day.slice(0, 7) !== S.month) S.day = S.month === today().slice(0, 7) ? today() : S.month + '-01'; render(); });
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab === 'month') loadMonths(); else render(); });
+  document.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => {
+    const m = b.dataset.mon, on = S.months.includes(m);
+    if(on && S.months.length === 1) return;
+    S.months = on ? S.months.filter(x => x !== m) : S.months.concat(m);
+    loadMonths();
+  });
+  wireWho();
   const on = (id, ev, fn) => { const e = $('#' + id); if(e) e[ev] = fn; };
   const step = n => { const d = new Date(S.day + 'T12:00'); d.setDate(d.getDate() + n); goDay(iso(d)); };
   on('prev', 'onclick', () => step(-1)); on('next', 'onclick', () => step(1));
   on('day', 'onchange', e => goDay(e.target.value));
-  on('month', 'onchange', e => { if(e.target.value){ S.month = e.target.value; load(); } });
+  on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
   on('q', 'oninput', e => { S.q = e.target.value; if(S.tab === 'mark'){ $('#list').innerHTML = listHtml(); summary(); } });
   on('q', 'onchange', () => { if(S.tab === 'month') render(); });
   on('dept', 'onchange', e => { S.dept = e.target.value; render(); });
@@ -243,7 +343,7 @@ function wire(){
   });
   summary();
 }
-window.addEventListener('online', () => load());
+window.addEventListener('online', () => load().then(() => { if(S.tab === 'month') loadMonths(); }));
 window.addEventListener('offline', status);
 if(!ME) $('#app').innerHTML = '<div class="sec">Sign in to the attendance app first, then come back here.</div>';
 else load();
