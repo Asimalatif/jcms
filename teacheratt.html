@@ -65,12 +65,16 @@ const ME = String(lsg('user', '')).toLowerCase();
 const K = k => 'tat_' + k + '_' + ME;
 const MARKS = [['P','P','Present'], ['A','A','Absent'], ['L','L','Leave'], ['LT','Late','Late'], ['OD','Duty','Official duty']];
 const LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' };
+const PRESENT = { P:1, LT:1, OD:1 };
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => iso(new Date());
+const isSun = d => new Date(d + 'T12:00').getDay() === 0;
+const shift = (d, n) => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + n); while(x.getDay() === 0); return iso(x); };   /* next / previous day, never a Sunday */
+const lastDay = () => isSun(today()) ? shift(today(), -1) : today();
 const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
 const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
 
-const S = { tab:'mark', day:today(), month:today().slice(0, 7), months:[today().slice(0, 7)], wq:'', busy:false, q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
+const S = { tab:'mark', day:lastDay(), month:lastDay().slice(0, 7), months:[today().slice(0, 7)], wq:'', busy:false, q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
 let queue = lsg(K('queue'), {});                       /* 'date|teacher' -> record waiting to be sent */
 
 /* ---------- data: server copy (kept on the phone) + marks waiting to be sent ---------- */
@@ -182,7 +186,7 @@ function render(){
   status(); wire();
 }
 function markHtml(){
-  return `<div class="sec"><div class="row"><button class="btn" type="button" id="prev" aria-label="Previous day">‹</button><input type="date" id="day" value="${S.day}" max="${today()}"><button class="btn" type="button" id="next" aria-label="Next day" ${S.day >= today() ? 'disabled' : ''}>›</button><b>${esc(nice(S.day))}</b></div>
+  return `<div class="sec"><div class="row"><button class="btn" type="button" id="prev" aria-label="Previous day">‹</button><input type="date" id="day" value="${S.day}" max="${lastDay()}"><button class="btn" type="button" id="next" aria-label="Next day" ${S.day >= lastDay() ? 'disabled' : ''}>›</button><b>${esc(nice(S.day))}</b></div>
     <div class="row" style="margin-top:8px"><input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}">${pickers()}</div>
     <div class="sum" id="sum"></div>
     <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="all">Mark the unmarked Present</button></div>
@@ -201,28 +205,24 @@ function summary(){
   const el = $('#sum'); if(!el) return;
   const R = records(), L = filtered(), c = {};
   L.forEach(p => { const m = (R[S.day + '|' + p.name] || {}).m || ''; c[m] = (c[m] || 0) + 1; });
-  el.innerHTML = `<span>${L.length} teachers</span>` + MARKS.map(m => `<span>${m[2]} ${c[m[0]] || 0}</span>`).join('') + `<span>Not marked ${c[''] || 0}</span>`;
+  const n = k => c[k] || 0;                                   /* Late and Official duty are present */
+  el.innerHTML = `<span>${L.length} teachers</span><span>Present ${n('P') + n('LT') + n('OD')}${n('LT') || n('OD') ? ' (late ' + n('LT') + ', duty ' + n('OD') + ')' : ''}</span><span>Absent ${n('A')}</span><span>Leave ${n('L')}</span><span>Not marked ${n('')}</span>`;
 }
 function register(month){
   const R = recordsOf(month), L = filtered();
-  const days = [...new Set(Object.values(R).filter(r => r.m).map(r => r.d))].sort();
+  const days = [...new Set(Object.values(R).filter(r => r.m && !isSun(r.d)).map(r => r.d))].sort();
   const rows = L.map(p => {
-    const c = { P:0, A:0, L:0, LT:0, OD:0 };
-    const cells = days.map(d => { const m = (R[d + '|' + p.name] || {}).m; if(m) c[m]++; return m ? LABEL[m] : ''; });
-    return { p, cells, c, pct:pct(c) };
+    const cells = days.map(d => LABEL[(R[d + '|' + p.name] || {}).m] || '');
+    return { p, cells, present:days.filter(d => PRESENT[(R[d + '|' + p.name] || {}).m]).length };
   });
   return { month, days, rows };
 }
-function pct(c){ const n = c.P + c.A + c.L + c.LT + c.OD; return n ? Math.round(100 * (c.P + c.LT + c.OD) / n) + '%' : '–'; }
-/** all ticked months together: totals per teacher and the % of each month */
+/** all ticked months together: working and present days of each month, and the total */
 function consolidated(){
   const months = S.months.slice().sort(), regs = months.map(register);
-  const rows = filtered().map((p, i) => {
-    const c = { P:0, A:0, L:0, LT:0, OD:0 };
-    regs.forEach(g => Object.keys(c).forEach(k => { c[k] += g.rows[i].c[k]; }));
-    return { p, c, pct:pct(c), each:regs.map(g => g.rows[i].pct) };
-  });
-  return { months, regs, rows, days:regs.reduce((n, g) => n + g.days.length, 0) };
+  const days = regs.reduce((n, g) => n + g.days.length, 0);
+  const rows = filtered().map((p, i) => ({ p, each:regs.map(g => [g.days.length, g.rows[i].present]), present:regs.reduce((n, g) => n + g.rows[i].present, 0) }));
+  return { months, regs, rows, days };
 }
 const shortMonth = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short', year:'2-digit' });
 const period = months => months.length === 1 ? monthName(months[0]) : months.map(shortMonth).join(', ');
@@ -238,9 +238,10 @@ function monthHtml(){
   return `<div class="sec"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="row" style="margin-top:6px">${monthChips()}</div>
     <div class="row" style="margin-top:8px">${pickers()}<input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}"></div>
     <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
-    <div class="muted" style="margin-top:6px">${C.days} day(s) marked in ${esc(period(C.months))}. % = Present, Late and Duty out of the days marked.</div>
+    <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty.</div>
     ${missing.length ? `<div class="note mid" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
-    <div class="sec scroll"><table><thead><tr><th>Teacher</th><th>P</th><th>A</th><th>Leave</th><th>Late</th><th>Duty</th>${multi ? C.months.map(m => `<th>${shortMonth(m)}</th>`).join('') : ''}<th>${multi ? 'Total %' : '%'}</th></tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${['P','A','L','LT','OD'].map(k => `<td>${r.c[k]}</td>`).join('')}${multi ? r.each.map(x => `<td>${x}</td>`).join('') : ''}<td><b>${r.pct}</b></td></tr>`).join('')}</tbody></table>
+    <div class="sec scroll"><table><thead><tr><th rowspan="2">Teacher</th>${C.months.map(m => `<th colspan="2">${shortMonth(m)}</th>`).join('')}${multi ? '<th colspan="2">Total</th>' : ''}</tr>
+    <tr>${'<th>Working</th><th>Present</th>'.repeat(C.months.length + (multi ? 1 : 0))}</tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${r.each.map(x => `<td>${x[0]}</td><td><b>${x[1]}</b></td>`).join('')}${multi ? `<td>${C.days}</td><td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
     ${leaveLine() ? `<div class="muted" style="margin-top:8px">${esc(leaveLine())}</div>` : ''}</div>`;
 }
 function whoRows(L, on){
@@ -258,10 +259,10 @@ function whoHtml(){
 }
 
 /* ---------- PDF / Excel ---------- */
-const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['P', 'A', 'L', 'Late', 'Duty', '%']);
-const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [r.c.P, r.c.A, r.c.L, r.c.LT, r.c.OD, r.pct]));
-const CHEADS = C => ['Teacher', 'Designation', 'Department', 'P', 'A', 'L', 'Late', 'Duty'].concat(C.months.map(shortMonth), ['Total %']);
-const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept, r.c.P, r.c.A, r.c.L, r.c.LT, r.c.OD].concat(r.each, [r.pct]));
+const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['Working days', 'Present']);
+const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [G.days.length, r.present]));
+const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(...C.months.map(m => [shortMonth(m) + ' working', shortMonth(m) + ' present']), ['Total working', 'Total present']);
+const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(...r.each, [C.days, r.present]));
 const fileName = (C, ext) => 'Teacher Attendance ' + (C.months.length === 1 ? monthName(C.months[0]) : 'Consolidated ' + shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
 function monthTable(doc, G, Y){
   JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
@@ -297,7 +298,7 @@ async function exportFile(kind){
 }
 
 /* ---------- events ---------- */
-function goDay(d){ if(!d || d > today()) return; S.day = d; if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load(); } else render(); }
+function goDay(d){ if(!d || d > today()) return; if(isSun(d)){ JCW.toast('Sunday: no attendance.'); $('#day').value = S.day; return; } S.day = d; if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load(); } else render(); }
 function wireWho(){
   document.querySelectorAll('[data-who]').forEach(c => c.onchange = () => {
     if(c.checked){ pick(c.dataset.who, true, ''); return; }
@@ -316,7 +317,7 @@ function wire(){
   });
   wireWho();
   const on = (id, ev, fn) => { const e = $('#' + id); if(e) e[ev] = fn; };
-  const step = n => { const d = new Date(S.day + 'T12:00'); d.setDate(d.getDate() + n); goDay(iso(d)); };
+  const step = n => goDay(shift(S.day, n));
   on('prev', 'onclick', () => step(-1)); on('next', 'onclick', () => step(1));
   on('day', 'onchange', e => goDay(e.target.value));
   on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
