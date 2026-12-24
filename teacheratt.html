@@ -5,257 +5,474 @@
 <script src="inksaver.js"></script><script src="jcwout.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6B3423">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>JCMS · Teacher attendance</title>
 <style>
-:root{--bg:#F7EDEA;--surface:#fff;--ink:#2B1912;--muted:#7C6159;--line:#E2C0B8;--brown:#6B3423;
-  --pos:#0E8A5F;--pos-bg:#E3F4EC;--neg:#C0392B;--neg-bg:#FDE3E1;--mid:#B4740E;--mid-bg:#FFF2DA;--shadow:0 1px 2px rgba(74,36,24,.06),0 4px 16px rgba(74,36,24,.07)}
-*{box-sizing:border-box}
+:root{--bg:#FBF3F1;--surface:#fff;--ink:#2B1912;--muted:#7C6159;--line:#E2C0B8;--accent:#6B3423;--on-accent:#fff;--ring:#A9553F;--hero:#4A2418;--hero2:#8A4A35;
+--present:#12805C;--present-bg:#E6F4EE;--absent:#D92D20;--absent-bg:#FDECEA;--leave:#B7791F;--leave-bg:#FFF4DB;--bb:#5B3FD1;--bb-bg:#EEE9FF;--duty:#6B3423;--duty-bg:#F6E4DF;--none:#E2C0B8;
+--shadow:0 1px 0 rgba(107,52,35,.07),0 10px 24px -14px rgba(107,52,35,.42);--r:14px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#1A110F;--surface:#271915;--ink:#F7E9E5;--muted:#C9A99F;--line:#4B3029;--accent:#E7B7AE;--on-accent:#2A1712;--ring:#E7B7AE;--hero:#341A12;--hero2:#6B3423;
+--present:#3CC38A;--present-bg:#12302A;--absent:#F26B60;--absent-bg:#3A1C1F;--leave:#E8B04A;--leave-bg:#3A2F14;--bb:#9C86FF;--bb-bg:#2A2450;--duty:#E7B7AE;--duty-bg:#3A2520;--none:#5C3A31;--shadow:0 1px 0 rgba(0,0,0,.45),0 12px 26px -14px rgba(0,0,0,.85)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
-body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:40px}
-button,select,input{font:inherit;color:inherit}
-header{position:sticky;top:0;z-index:10;background:linear-gradient(120deg,#4A2418,#8A4A35);color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px}
-header h1{margin:0;font-size:18px}header small{display:block;opacity:.85;font-size:12px}header .sp{flex:1}
-.tb{height:36px;border-radius:999px;border:0;background:rgba(255,255,255,.15);color:#fff;font-weight:700;padding:0 14px;text-decoration:none;display:inline-flex;align-items:center;font-size:13px}
-.wrap{max-width:900px;margin:0 auto;padding:12px 10px}
-.tabs{display:flex;gap:8px;margin-bottom:10px}
-.tabs button{flex:1;min-height:46px;line-height:1.15;font-size:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;cursor:pointer}
-.tabs button.on{background:var(--brown);border-color:var(--brown);color:#fff}
-.sec{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;margin-bottom:10px;box-shadow:var(--shadow);padding:12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input,select{height:42px;border:1.5px solid var(--line);border-radius:12px;padding:0 10px;background:#fff}
-input[type=search]{flex:1;min-width:150px}
-.btn{height:42px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:800;cursor:pointer}
-.btn.p{background:var(--brown);border-color:var(--brown);color:#fff}
-.sum{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px;font-weight:700}
-.sum span{border-radius:20px;padding:2px 10px;background:#f3e7e4}
-.dept{margin:14px 4px 6px;font-weight:800;color:var(--brown);font-size:13px;text-transform:uppercase}
-.t{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:9px 10px;margin-bottom:8px}
-.t b{font-size:15.5px}.t small{display:block;color:var(--muted)}
-.marks{display:grid;grid-template-columns:repeat(5,1fr) 44px;gap:6px;margin-top:7px}
-.m{height:44px;border-radius:11px;border:1.5px solid var(--line);background:#fff;font-weight:800;cursor:pointer}
-.m.on.P{background:var(--pos);border-color:var(--pos);color:#fff}
-.m.on.A{background:var(--neg);border-color:var(--neg);color:#fff}
-.m.on.L,.m.on.LT{background:var(--mid);border-color:var(--mid);color:#fff}
-.m.on.OD{background:var(--brown);border-color:var(--brown);color:#fff}
-.m.has{border-color:var(--mid);background:var(--mid-bg)}
-.note{border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:13.5px}
-.note.bad{background:var(--neg-bg);color:var(--neg)}.note.mid{background:var(--mid-bg);color:var(--mid)}
-.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--brown);color:#fff}td:first-child,th:first-child{text-align:left}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:calc(40px + var(--sab))}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:active:not(:disabled){transform:scale(.97)}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+svg{display:block}
+.stick{position:sticky;top:0;z-index:5;background:var(--bg);box-shadow:0 10px 14px -12px rgba(74,36,24,.45)}
+.top{background:var(--bg);padding:calc(8px + var(--sat)) max(14px,var(--sar)) 8px max(14px,var(--sal))}
+.row1{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto}
+.ttl{flex:1;min-width:0}.ttl h1{margin:0;font-size:16px;font-weight:750;line-height:1.2}
+.teacher{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hideBtn{width:40px;height:40px;padding:0;border-radius:99px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none;box-shadow:var(--shadow);text-decoration:none;color:var(--ink)}
+.hideBtn svg{transition:transform .2s}.hideBtn[aria-expanded=false] svg{transform:rotate(180deg)}
+.sync{display:inline-flex;align-items:center;gap:7px;height:40px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:0 13px;font-size:13px;font-weight:650;white-space:nowrap;flex:none;box-shadow:var(--shadow)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--present)}
+.sync.off .dot{background:#E3A33B}.sync.busy .dot{background:var(--ring);animation:pulse 1s infinite}
+.sync.err{border-color:var(--absent)}.sync.err .dot{background:var(--absent)}
+@keyframes pulse{50%{opacity:.35}}
+.mini{display:none;width:100%;border:0;border-bottom:1px solid var(--line);background:var(--surface);padding:0 max(14px,var(--sar)) 0 max(14px,var(--sal));height:42px;text-align:left}
+.mini .mi{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto;height:100%}
+.mini .mt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;font-weight:700}
+.hidden .mini{display:block}.hidden .panel{display:none}
+.panel{max-width:560px;margin:0 auto;padding:8px 12px 10px}
+.pcard{border-radius:18px;padding:10px;color:#fff;background:linear-gradient(160deg,var(--hero2),var(--hero) 70%);box-shadow:var(--shadow)}
+.pk{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr);gap:6px}
+.pk select{width:100%;height:42px;border:1px solid rgba(255,255,255,.22);border-radius:11px;background-color:rgba(255,255,255,.1);color:#fff;padding:0 24px 0 10px;font-weight:650;font-size:16px;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
+.pk option{color:#2B1912;background:#fff}
+.tabs2{display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(255,255,255,.12);margin-top:8px}
+.tabs2:first-child{margin-top:0}
+.tabs2 button{flex:1;height:36px;padding:0 4px;border:0;border-radius:9px;background:transparent;color:rgba(255,255,255,.78);font-weight:700;font-size:13px}
+.tabs2 button.on{background:#fff;color:#2B1912}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.sched{flex:1;min-width:0;border-radius:11px;background:rgba(255,255,255,.12);padding:8px 10px;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtns{display:flex;gap:6px}
+.ib{width:38px;height:38px;padding:0;border-radius:11px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center}
+.strip{display:flex;gap:6px;overflow-x:auto;margin:9px -10px 0;padding:2px 10px 4px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.day{flex:none;width:44px;height:52px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative;color:#fff;margin:0;padding:0}
+.day span{font-size:10px;font-weight:600;color:rgba(255,255,255,.65)}.day b{font-size:16px;font-weight:750}
+.day.sun span{color:#FF9C93}.day.today{border:1.5px solid #E7B7AE}
+.day.sel{background:#fff;border-color:#fff;box-shadow:0 0 0 3px rgba(231,183,174,.6)}.day.sel span,.day.sel b{color:#2B1912}
+.day.has::after,.day.miss::after{content:"";position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:#5FD3A2}
+.day.miss::after{background:#FFA94D}.day:disabled{opacity:.3}
+.day.hasnote::before{content:"";position:absolute;top:4px;right:5px;width:7px;height:7px;border-radius:50%;background:#FFD166}
+.prow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.bar3{display:flex;height:6px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.16);flex:1;min-width:40px}
+.bar3 i{display:block;height:100%;transition:width .2s}.bar3 .p{background:#5FD3A2}.bar3 .a{background:#FF8A80}.bar3 .l{background:#FFD166}
+.nums{display:flex;gap:9px;white-space:nowrap;font-size:11px;color:rgba(255,255,255,.7)}
+.nums b{font-size:14px;color:#fff;margin-right:2px}.nums .p b{color:#5FD3A2}.nums .a b{color:#FF9C93}.nums .l b{color:#FFD166}
+.wrap{max-width:560px;margin:0 auto;padding:10px 12px 0}
+.sline{margin:0 0 8px;padding:8px 12px;border-radius:12px;font-size:13px;font-weight:650;word-break:break-word;background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+.sline.note{background:var(--leave-bg);color:var(--leave);border-color:transparent;cursor:pointer}
+.sline.err{background:var(--absent-bg);color:var(--absent);border-color:transparent}
+.sq{width:100%;height:42px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);padding:0 14px;margin:0 0 6px;font-size:16px}
+.fl{display:flex;gap:6px;overflow-x:auto;margin:0 0 8px;padding-bottom:2px;scrollbar-width:none}
+.fl::-webkit-scrollbar{display:none}
+.chip{flex:none;height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;font-weight:650;white-space:nowrap}
+.chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.chip.big{height:36px;font-size:13px}
+ul.list{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:22px minmax(0,1fr) 36px;align-items:center;gap:4px 6px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--none);border-radius:var(--r);padding:7px 7px 8px 8px;margin-bottom:8px;box-shadow:var(--shadow)}
+.row.is-p{border-left-color:var(--present)}.row.is-a{border-left-color:var(--absent);background:var(--absent-bg)}
+.row.is-l{border-left-color:var(--leave);background:var(--leave-bg)}.row.is-t{border-left-color:var(--bb);background:var(--bb-bg)}.row.is-d{border-left-color:var(--duty);background:var(--duty-bg)}
+.no{color:var(--muted);font-size:11.5px;text-align:center}
+.who{min-width:0}
+.who b{display:block;font-weight:650;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{color:var(--muted);font-size:11.5px;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;margin-top:1px}
+.rtag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--leave-bg);color:var(--leave)}
+.rtag.n{background:var(--bb-bg);color:var(--bb)}
+.nb{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--muted);display:grid;place-items:center;padding:0}
+.nb.has{color:var(--leave);border-color:var(--leave)}
+.seg5{grid-column:2/4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.seg5 button{height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:14px;color:var(--muted);padding:0}
+.seg5 button.p{color:var(--present)}.seg5 button.a{color:var(--absent)}.seg5 button.l{color:var(--leave)}.seg5 button.t{color:var(--bb)}.seg5 button.d{color:var(--duty)}
+.seg5 button[aria-pressed=true]{color:#fff}
+.seg5 button[aria-pressed=true].p{background:var(--present);border-color:var(--present)}.seg5 button[aria-pressed=true].a{background:var(--absent);border-color:var(--absent)}
+.seg5 button[aria-pressed=true].l{background:var(--leave);border-color:var(--leave)}.seg5 button[aria-pressed=true].t{background:var(--bb);border-color:var(--bb)}
+.seg5 button[aria-pressed=true].d{background:var(--duty);border-color:var(--duty);color:var(--on-accent)}
+.seg5 button:disabled{opacity:.45}.seg5 button[aria-pressed=true]:disabled{opacity:.9}
+.allrow{padding:2px 7px 8px 13px}
+.allrow .lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
+.allrow .g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.ck{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:800;color:var(--muted);cursor:pointer}
+.ck input{appearance:none;-webkit-appearance:none;margin:0;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);background:var(--surface);display:grid;place-content:center}
+.ck input:checked{background:var(--c);border-color:var(--c)}.ck input:checked::after{content:"\2713";color:#fff;font-size:15px;font-weight:800}
+.ck.p{--c:var(--present)}.ck.a{--c:var(--absent)}.ck.l{--c:var(--leave)}.ck.t{--c:var(--bb)}.ck.d{--c:var(--duty)}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;margin-bottom:10px;box-shadow:var(--shadow);padding:12px}
 .muted{color:var(--muted);font-size:13px}
-.chip{height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
-.chip.on{background:var(--brown);border-color:var(--brown);color:#fff}
-label.who{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
-label.who input{width:22px;height:22px;flex:none;accent-color:var(--brown)}label.who small{display:block;color:var(--muted)}
+.btn{height:46px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);font-weight:700;padding:0 16px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.small{height:40px;padding:0 14px;font-size:14px;border-radius:12px}.btn.danger{border-color:var(--absent);color:var(--absent)}
+.btn:disabled{opacity:.4}
+.crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lv{border-left:5px solid var(--leave)}.lv.now{background:var(--leave-bg)}.lv.gone{opacity:.7;border-left-color:var(--none)}
+.lv b{font-size:15.5px}.lv .ty{display:inline-block;margin:3px 0;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px;background:var(--leave);color:#fff}
+.tbl{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
+label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+label.wh input{width:22px;height:22px;flex:none;accent-color:var(--accent)}label.wh small{display:block;color:var(--muted)}
+.note0{margin:10px 0;padding:14px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);background:var(--surface)}
+dialog{border:none;border-radius:20px;padding:0;width:min(440px,94vw);max-height:90vh;overflow-y:auto;overflow-x:hidden;background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(26,12,8,.55)}
+.dlg{padding:18px;min-width:0}.dlg h2{margin:0 0 4px;font-size:19px}
+.dlg .meta{color:var(--muted);font-size:13px;margin-bottom:10px;word-break:break-word}
+.dlg label{display:block;font-size:13px;font-weight:650;color:var(--muted);margin-top:10px}
+.dlg input,.dlg select{width:100%;height:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);padding:0 12px;margin:5px 0 0;font-size:16px}
+.dlg textarea{width:100%;min-height:80px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);padding:10px 12px;margin:5px 0 0;resize:vertical;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.acts .grow{flex:1 1 auto}
+.err{color:var(--absent);min-height:20px;margin-top:8px;font-size:14px;word-break:break-word}
 </style>
 </head>
 <body>
-<header><div><h1>Teacher attendance</h1><small id="hSub">Teaching faculty · Users sheet</small></div><span class="sp"></span><a class="tb" href="index.html">← App</a></header>
-<div class="wrap" id="app"><div class="sec">Loading…</div></div>
+<div id="app"></div>
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <script src="jcwkit.js"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), esc = JCW.esc;
 const lsg = (k, d) => { try{ const v = localStorage.getItem('csa2_' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } };
 const lss = (k, v) => { try{ localStorage.setItem('csa2_' + k, JSON.stringify(v)); return true; }catch(e){ return false; } };
-const ME = String(lsg('user', '')).toLowerCase();
+const ME = String(lsg('user', '')).toLowerCase(), MYNAME = lsg('teacher', '') || ME;
 const K = k => 'tat_' + k + '_' + ME;
-const MARKS = [['P','P','Present'], ['A','A','Absent'], ['L','L','Leave'], ['LT','Late','Late'], ['OD','Duty','Official duty']];
-const LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' };
-const PRESENT = { P:1, LT:1, OD:1 };
+const ONLY = new URLSearchParams(location.search).get('only') === 'leaves';       /* the leave in-charge: leaves only */
+const BTNS = [['P','P','p'], ['A','A','a'], ['L','L','l'], ['LT','Late','t'], ['OD','Duty','d']];
+const NAMES = { P:'Present', A:'Absent', L:'Leave', LT:'Late', OD:'Official duty' };
+const LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' }, PRESENT = { P:1, LT:1, OD:1 };
+const LEAVES = ['Medical leave', 'Maternity leave', 'Ex-Pakistan leave', 'Umrah', 'Hajj', 'Study leave', 'Casual leave', 'Earned leave', 'Other leave'];
+const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => iso(new Date());
 const isSun = d => new Date(d + 'T12:00').getDay() === 0;
-const shift = (d, n) => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + n); while(x.getDay() === 0); return iso(x); };   /* next / previous day, never a Sunday */
+const shift = (d, n) => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + n); while(x.getDay() === 0); return iso(x); };
 const lastDay = () => isSun(today()) ? shift(today(), -1) : today();
-const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+const fmtD = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
 const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+const shortMonth = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short', year:'2-digit' });
+const period = months => months.length === 1 ? monthName(months[0]) : months.map(shortMonth).join(', ');
+const workDays = (f, t) => { let n = 0; for(let d = new Date(f + 'T12:00'), e = new Date(t + 'T12:00'); d <= e; d.setDate(d.getDate() + 1)) if(d.getDay() !== 0) n++; return n; };
+const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const IC = {
+  home: ic('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>'), note: ic('<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/><path d="M8 9h8M8 13h4"/>'),
+  cal: ic('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>'), plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  up: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
+};
 
-const S = { tab:'mark', day:lastDay(), month:lastDay().slice(0, 7), months:[today().slice(0, 7)], wq:'', busy:false, q:'', dept:'', status:'', data:null, err:'', msg:'', sending:false };
-let queue = lsg(K('queue'), {});                       /* 'date|teacher' -> record waiting to be sent */
+const S = { view: ONLY ? 'leaves' : 'mark', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
+  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), can:lsg(K('can'), { mark:!ONLY }), err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
+let queue = lsg(K('queue'), {});                          /* 'date|teacher' -> mark waiting to be sent */
+let nq = lsg(K('nq'), {});                                /* date -> day note waiting to be sent */
+const waiting = () => Object.keys(queue).length + Object.keys(nq).length;
+const cache = m => lsg(K('m_' + m), null), have = m => !!cache(m);
 
-/* ---------- data: server copy (kept on the phone) + marks waiting to be sent ---------- */
-async function load(){
-  const m = S.month;
-  S.data = lsg(K('m_' + m), null);
-  if(!S.data){ const p = lsg(K('people'), null); if(p) S.data = { teachers:p.teachers, others:p.others, records:[], partial:true }; }
-  render();
-  if(!navigator.onLine){ S.err = ''; render(); return; }
-  try{
-    await flush();
-    const r = await JCW.api({ action:'tat_list', month:m }, 90000);
-    lss(K('m_' + m), r); lss(K('people'), { teachers:r.teachers, others:r.others });
-    if(m === S.month){ S.data = r; if(!Object.keys(queue).length) S.err = ''; }
-  }catch(e){ S.err = e.message; }
-  render();
-}
-async function loadMonths(){                            /* register: every ticked month, from the phone first, then the server */
-  render();
-  if(!navigator.onLine) return;
-  try{
-    await flush();
-    const r = await JCW.api({ action:'tat_list', months:S.months }, 120000);
-    r.months.forEach(m => lss(K('m_' + m), Object.assign({}, r, { months:[m], records:r.records.filter(x => x.d.startsWith(m)) })));
-    lss(K('people'), { teachers:r.teachers, others:r.others });
-    const cur = lsg(K('m_' + S.month), null);
-    if(S.data){ S.data.teachers = r.teachers; S.data.others = r.others; if(cur) S.data.records = cur.records; }
-    if(!Object.keys(queue).length) S.err = '';
-  }catch(e){ S.err = e.message; }
-  render();
-}
-const have = m => !!lsg(K('m_' + m), null);
+/* ---------- data: the phone's copy + what is waiting to be sent ---------- */
 function recordsOf(m){
-  const out = {}, c = lsg(K('m_' + m), null);
+  const out = {}, c = cache(m);
   ((c && c.records) || []).forEach(r => { out[r.d + '|' + r.t] = r; });
   Object.keys(queue).forEach(k => { if(queue[k].d.startsWith(m)) out[k] = queue[k]; });
   return out;
+}
+function noteFor(d){
+  if(nq[d]) return nq[d].n;
+  const c = cache(d.slice(0, 7)), x = c && (c.notes || []).find(n => n.d === d);
+  return x ? x.n : '';
+}
+const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const leaveFor = (name, d) => S.leaves.find(l => norm(l.t) === norm(name) && l.f <= d && d <= l.to);
+const eff = (p, d, R) => leaveFor(p.name, d) ? 'L' : ((R[d + '|' + p.name] || {}).m || '');
+async function load(months){
+  render();
+  if(!navigator.onLine) return;
+  S.loading = true; status();
+  try{
+    await flush();
+    const r = await JCW.api({ action:ONLY ? 'tal_list' : 'tat_list', months }, 120000);
+    S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people);
+    S.leaves = r.leaves || []; lss(K('leaves'), S.leaves);
+    S.can = r.can || { mark:true }; lss(K('can'), S.can);
+    (r.months || []).forEach(m => lss(K('m_' + m), { records:r.records.filter(x => x.d.startsWith(m)), notes:(r.notes || []).filter(x => x.d.startsWith(m)) }));
+    if(!waiting()) S.err = '';
+  }catch(e){ S.err = e.message; }
+  S.loading = false; render();
+}
+function put(t, m, n){
+  queue[S.day + '|' + t] = { d:S.day, t, m, n, at:Date.now() };
+  if(!lss(K('queue'), queue)) S.err = 'This phone could not keep the mark. Stay online until it is sent.';
+}
+let sendP = null;                                         /* one send at a time; load() waits for it */
+function flush(){ if(!sendP) sendP = send().finally(() => { sendP = null; }); return sendP; }
+async function send(){
+  if(!navigator.onLine || !waiting()) return;
+  const sentQ = Object.assign({}, queue), sentN = Object.assign({}, nq), keys = Object.keys(sentQ);
+  S.sending = true; status();
+  try{
+    const r = await JCW.api({ action:'tat_save', records:keys.map(k => sentQ[k]), notes:Object.values(sentN) }, 120000);
+    const bad = new Set((r.skipped || []).map(x => x.d + '|' + x.t));
+    keys.forEach(k => {
+      if(queue[k] && queue[k].at === sentQ[k].at) delete queue[k];
+      const mm = sentQ[k].d.slice(0, 7), c = cache(mm);
+      if(c && !bad.has(k)){ c.records = c.records.filter(x => x.d + '|' + x.t !== k); if(sentQ[k].m) c.records.push(sentQ[k]); lss(K('m_' + mm), c); }
+    });
+    Object.keys(sentN).forEach(d => {
+      if(nq[d] && nq[d].at === sentN[d].at) delete nq[d];
+      const c = cache(d.slice(0, 7)); if(c){ c.notes = (c.notes || []).filter(x => x.d !== d); if(sentN[d].n) c.notes.push({ d, n:sentN[d].n }); lss(K('m_' + d.slice(0, 7)), c); }
+    });
+    lss(K('queue'), queue); lss(K('nq'), nq);
+    S.err = bad.size ? 'Not saved: ' + r.skipped.map(x => x.t + ' (' + x.why + ')').join(', ') : '';
+  }catch(e){ S.err = e.message; }
+  S.sending = false; status();
+  if(!S.err && waiting()) later();
+}
+let timer = 0;
+const later = () => { clearTimeout(timer); timer = setTimeout(flush, 2500); };
+function status(){
+  const el = $('#statusChip'), tx = $('#statusTxt'); if(!el) return;
+  const n = waiting(), busy = S.sending || S.loading, off = !navigator.onLine;
+  el.className = 'sync ' + (S.err ? 'err' : busy ? 'busy' : (off || n) ? 'off' : '');
+  tx.textContent = S.err ? 'Not synced' : busy ? 'Updating…' : off ? (n ? 'Offline · ' + n : 'Offline') : n ? n + ' waiting' : 'Synced';
+}
+
+/* ---------- helpers for the screens ---------- */
+const teachers = () => (S.people && S.people.teachers) || [];
+function filtered(){
+  const q = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  return teachers().filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status) && q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w)));
+}
+const base = () => teachers().filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
+function tally(){
+  const R = recordsOf(S.month), c = { P:0, A:0, L:0, left:0 };
+  base().forEach(p => { const m = eff(p, S.day, R); if(PRESENT[m]) c.P++; else if(m === 'A') c.A++; else if(m === 'L') c.L++; else c.left++; });
+  return c;
+}
+function monthList(){
+  const d = new Date(), out = [];
+  for(let i = 11; i >= 0; i--) out.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
+  return out;
+}
+function stripHtml(){
+  const [y, mo] = S.month.split('-').map(Number), n = new Date(y, mo, 0).getDate(), R = recordsOf(S.month), tdy = today();
+  const had = new Set(Object.values(R).filter(r => r.m).map(r => r.d)), first = [...had].sort()[0] || '';
+  let h = '';
+  for(let d = 1; d <= n; d++){
+    const ds = S.month + '-' + String(d).padStart(2, '0'), wd = new Date(y, mo - 1, d).getDay(), off = wd === 0 || ds > tdy;
+    const cls = [ds === S.day ? 'sel' : '', ds === tdy ? 'today' : '', wd === 0 ? 'sun' : '', had.has(ds) ? 'has' : (first && ds > first && ds <= tdy && wd !== 0 ? 'miss' : ''), noteFor(ds) ? 'hasnote' : ''].filter(Boolean).join(' ');
+    h += `<button class="day ${cls}" data-day="${ds}" ${off ? 'disabled' : ''} aria-label="${nice(ds)}${wd === 0 ? ', Sunday' : ''}" ${ds === S.day ? 'aria-current="date"' : ''}><span>${WD[wd]}</span><b>${d}</b></button>`;
+  }
+  return h;
+}
+function centerStrip(){
+  const s = $('#strip'), e = s && s.querySelector('.sel'); if(!s || !e) return;
+  s.scrollLeft = e.offsetLeft - s.clientWidth / 2 + e.clientWidth / 2;
+}
+function numsHtml(){
+  const c = tally(), tot = Math.max(1, c.P + c.A + c.L + c.left);
+  return { bar:`<i class="p" style="width:${100 * c.P / tot}%"></i><i class="a" style="width:${100 * c.A / tot}%"></i><i class="l" style="width:${100 * c.L / tot}%"></i>`,
+    nums:`<span class="p"><b>${c.P}</b>P</span><span class="a"><b>${c.A}</b>A</span><span class="l"><b>${c.L}</b>L</span><span><b>${c.left}</b>left</span>` };
+}
+
+/* ---------- screens ---------- */
+const VIEWS = () => S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['reg','Register'], ['who','Staff']] : [['leaves','Leaves']];
+function heroHtml(){
+  const v = S.view, opts = (arr, cur, f) => arr.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(f ? f(x) : x)}</option>`).join('');
+  const T = teachers(), u = k => [...new Set(T.map(p => p[k]).filter(Boolean))].sort();
+  const sel = (id, all, list, cur) => `<select id="${id}" aria-label="${all}"><option value="">${all}</option>${opts(list, cur)}</select>`;
+  const showPick = (v === 'mark' || v === 'reg') && S.people;
+  const picks = showPick ? `<div class="pk">${sel('selDept', 'All departments', u('dept'), S.dept)}${sel('selSt', 'All staff', u('status'), S.status)}${v === 'mark' ? `<select id="selMon" aria-label="Month">${opts(monthList(), S.month, shortMonth)}</select>` : '<span></span>'}</div>` : '';
+  const tabs = VIEWS().length > 1 ? `<div class="tabs2" role="group">${VIEWS().map(t => `<button data-view="${t[0]}" class="${v === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : '';
+  let mark = '';
+  if(v === 'mark' && S.people){
+    const nm = numsHtml();
+    mark = `<div class="mrow"><div class="sched">${esc(nice(S.day))}</div><div class="ibtns"><button class="ib" id="noteBtn" aria-label="${noteFor(S.day) ? 'Edit note' : 'Add note'} for this date" title="Note for this date">${IC.note}</button><button class="ib" id="todayBtn" aria-label="Go to today" title="Go to today">${IC.cal}</button></div></div>
+      <div class="strip" id="strip">${stripHtml()}</div><div class="prow"><div class="bar3" id="bar3">${nm.bar}</div><div class="nums" id="nums">${nm.nums}</div></div>`;
+  }
+  return `<div class="pcard">${picks}${tabs}${mark}</div>`;
+}
+function miniText(){
+  if(S.view !== 'mark') return (VIEWS().find(t => t[0] === S.view) || ['', ''])[1] + ' · Teacher attendance';
+  const c = tally(); return nice(S.day) + ' · ' + c.P + ' P · ' + c.A + ' A · ' + c.L + ' L';
+}
+function render(){
+  if(!S.can.mark && S.view !== 'leaves') S.view = 'leaves';
+  const sy = window.scrollY;
+  let body;
+  if(!ME) body = '<div class="note0">Sign in to the attendance app first, then come back here.</div>';
+  else if(!S.people) body = `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading the teachers…' : 'Open this page once with internet, then it works offline.'}</div>`;
+  else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'reg' ? regHtml() : whoHtml();
+  $('#app').className = S.hid ? 'hidden' : '';
+  $('#app').innerHTML = `<div class="stick"><header class="top"><div class="row1">
+      <a class="hideBtn" href="index.html" aria-label="Home" title="Home">${IC.home}</a>
+      <div class="ttl"><h1>Teacher attendance</h1><div class="teacher">${esc(MYNAME)}${!S.can.mark ? ' · leaves' : ''}</div></div>
+      <button class="hideBtn" id="panelBtn" aria-expanded="${!S.hid}" aria-label="${S.hid ? 'Show' : 'Hide'} controls">${IC.up}</button>
+      <button class="sync" id="statusChip" aria-label="Sync status"><span class="dot"></span><span id="statusTxt"></span></button></div></header>
+      <button class="mini" id="miniBar" aria-label="Show controls"><span class="mi"><span class="mt" id="miniTxt">${esc(miniText())}</span>${IC.down}</span></button>
+      <div class="panel" id="hero">${heroHtml()}</div></div>
+    <div class="wrap" id="body">${body}</div>`;
+  status(); wire(); centerStrip(); window.scrollTo(0, sy);
+}
+function listHtml(){
+  const R = recordsOf(S.month), all = filtered(), lock = !S.can.mark;
+  let L = all;
+  if(S.f !== 'all') L = all.filter(p => { const m = eff(p, S.day, R); return S.f === 'un' ? !m : S.f === 'ab' ? m === 'A' : m === 'L'; });
+  if(!L.length) return '<div class="note0">No teacher matches.</div>';
+  return '<ul class="list" id="list">' + L.map((p, i) => {
+    const lv = leaveFor(p.name, S.day), r = R[S.day + '|' + p.name] || {}, m = lv ? 'L' : (r.m || '');
+    const cls = { P:'is-p', A:'is-a', L:'is-l', LT:'is-t', OD:'is-d' }[m] || '';
+    return `<li class="row ${cls}" data-t="${esc(p.name)}"><span class="no">${i + 1}</span>
+      <span class="who"><b>${esc(p.name)}</b><small><span>${esc([p.desig, p.dept].filter(Boolean).join(' · '))}</span>${lv ? `<span class="rtag">${esc(lv.ty)} · till ${esc(fmtD(lv.to))}</span>` : ''}${r.n ? `<span class="rtag n">${esc(r.n)}</span>` : ''}</small></span>
+      <button class="nb ${r.n ? 'has' : ''}" data-note aria-label="Note for ${esc(p.name)}" ${lv || lock ? 'disabled' : ''}>${IC.note}</button>
+      <span class="seg5">${BTNS.map(b => `<button class="${b[2]}" data-v="${b[0]}" aria-pressed="${m === b[0]}" aria-label="${NAMES[b[0]]}" ${lv || lock ? 'disabled' : ''}>${b[1]}</button>`).join('')}</span></li>`;
+  }).join('') + '</ul>';
+}
+function chipsHtml(){
+  const R = recordsOf(S.month), L = filtered(); let un = 0, ab = 0, lv = 0;
+  L.forEach(p => { const m = eff(p, S.day, R); if(!m) un++; else if(m === 'A') ab++; else if(m === 'L') lv++; });
+  return [['all', 'All'], ['un', 'Unmarked (' + un + ')'], ['ab', 'Absent (' + ab + ')'], ['lv', 'On leave (' + lv + ')']].map(t => `<button class="chip ${S.f === t[0] ? 'on' : ''}" data-f="${t[0]}">${t[1]}</button>`).join('');
+}
+function noteLine(){ const n = noteFor(S.day); return n ? `<div class="sline note" data-act="note">Note for this date: ${esc(n)} · tap to change</div>` : ''; }
+function markHtml(){
+  const c = S.err ? `<div class="sline err">${esc(S.err)}</div>` : '';
+  return `${c}<div id="sl">${noteLine()}</div><input id="sq" class="sq" type="search" placeholder="Search teacher" autocomplete="off" value="${esc(S.q)}">
+    <div class="fl" id="fl">${chipsHtml()}</div>
+    <div class="allrow"><div class="lbl">Mark all unmarked</div><div class="g">${BTNS.map(b => `<label class="ck ${b[2]}">${b[1]}<input type="checkbox" data-all="${b[0]}" aria-label="Mark all unmarked as ${NAMES[b[0]]}"></label>`).join('')}</div></div>
+    <div id="lw">${listHtml()}</div>`;
+}
+function refreshMark(){                                    /* after a tap: no full redraw, the scroll place stays */
+  const y = window.scrollY, nm = numsHtml();
+  $('#lw').innerHTML = listHtml(); $('#fl').innerHTML = chipsHtml(); $('#sl').innerHTML = noteLine();
+  $('#bar3').innerHTML = nm.bar; $('#nums').innerHTML = nm.nums; $('#miniTxt').textContent = miniText();
+  const s = $('#strip'), x = s.scrollLeft; s.innerHTML = stripHtml(); s.scrollLeft = x;
+  wireList(); window.scrollTo(0, y); status();
+}
+
+/* leaves */
+function leaveState(l){ const t = today(); return l.to < t ? 'gone' : l.f <= t ? 'now' : 'soon'; }
+function leavesHtml(){
+  const q = S.lq.toLowerCase().trim(), t = today();
+  const L = S.leaves.filter(l => (S.lf === 'all' || (S.lf === 'now' ? l.to >= t : l.to < t)) && (!q || (l.t + ' ' + l.ty).toLowerCase().includes(q))).sort((a, b) => S.lf === 'past' ? b.f.localeCompare(a.f) : a.f.localeCompare(b.f));
+  return `<div class="card"><div class="crow"><button class="btn primary" id="lvAdd" style="flex:1">+ Add leave</button></div>
+    <div class="muted" style="margin-top:8px">Every date from the first to the last day (Sundays excluded) shows as Leave in the attendance and the registers.${navigator.onLine ? '' : ' Adding or changing a leave needs internet.'}</div></div>
+    <input id="lq" class="sq" type="search" placeholder="Search teacher or type of leave" value="${esc(S.lq)}">
+    <div class="fl">${[['now', 'Current & upcoming'], ['past', 'Past'], ['all', 'All']].map(x => `<button class="chip big ${S.lf === x[0] ? 'on' : ''}" data-lf="${x[0]}">${x[1]}</button>`).join('')}</div>
+    ${L.map(l => { const st = leaveState(l); return `<div class="card lv ${st}"><b>${esc(l.t)}</b><br><span class="ty">${esc(l.ty)}</span>
+      <div>${esc(fmtD(l.f))} – ${esc(fmtD(l.to))} · ${workDays(l.f, l.to)} working days</div>
+      <div class="muted">${st === 'now' ? '<b>On leave now</b>' : st === 'soon' ? 'Starts in ' + Math.round((new Date(l.f + 'T12:00') - new Date(t + 'T12:00')) / 864e5) + ' day(s)' : 'Ended'}${l.n ? ' · ' + esc(l.n) : ''}${l.by ? ' · entered by ' + esc(l.by) : ''}</div>
+      <div class="crow" style="margin-top:8px"><button class="btn small" data-lvedit="${esc(l.id)}">Change</button><button class="btn small danger" data-lvdel="${esc(l.id)}">Delete</button></div></div>`; }).join('') || '<div class="note0">No leave here.</div>'}`;
+}
+function openLeave(l){
+  l = l || {};
+  const dlg = $('#dlg'), T = teachers().concat(((S.people && S.people.others) || []).filter(p => p.teaching)).sort((a, b) => a.name.localeCompare(b.name));
+  const types = LEAVES.includes(l.ty) || !l.ty ? LEAVES : LEAVES.concat(l.ty);
+  $('#dlgBody').innerHTML = `<h2>${l.id ? 'Change leave' : 'Add leave'}</h2>
+    <div class="meta">All dates from the first to the last day show as Leave. Sundays are skipped.</div>
+    <label for="lvT">Teacher</label><select id="lvT"><option value="">Choose…</option>${T.map(p => `<option value="${esc(p.name)}" ${norm(p.name) === norm(l.t) ? 'selected' : ''}>${esc(p.name)}${p.dept ? ' · ' + esc(p.dept) : ''}</option>`).join('')}</select>
+    <label for="lvTy">Type of leave</label><select id="lvTy">${types.map(x => `<option ${x === (l.ty || 'Medical leave') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <label for="lvF">First day</label><input id="lvF" type="date" value="${esc(l.f || today())}">
+    <label for="lvTo">Last day</label><input id="lvTo" type="date" value="${esc(l.to || '')}">
+    <label for="lvN">Note (optional)</label><textarea id="lvN" maxlength="200" placeholder="e.g. approved by the Principal, letter no.">${esc(l.n || '')}</textarea>
+    <div class="err" id="lvErr" role="alert"></div>
+    <div class="acts"><button class="btn small primary grow" id="lvSave">Save leave</button><button class="btn small grow" id="lvCancel">Cancel</button></div>`;
+  dlg.showModal();
+  $('#lvF').onchange = () => { if(!$('#lvTo').value || $('#lvTo').value < $('#lvF').value) $('#lvTo').value = $('#lvF').value; };
+  $('#lvCancel').onclick = () => dlg.close();
+  $('#lvSave').onclick = async () => {
+    const b = $('#lvSave'), err = $('#lvErr'); err.textContent = '';
+    if(!navigator.onLine){ err.textContent = 'This needs internet.'; return; }
+    const req = { action:ONLY ? 'tal_save' : 'tat_leave_save', id:l.id || '', name:$('#lvT').value, type:$('#lvTy').value, from:$('#lvF').value, to:$('#lvTo').value, note:$('#lvN').value.trim() };
+    if(!req.name){ err.textContent = 'Choose the teacher.'; return; }
+    b.disabled = true; b.textContent = 'Saving…';
+    try{ const r = await JCW.api(req, 90000); S.leaves = r.leaves; lss(K('leaves'), S.leaves); dlg.close(); render(); JCW.toast('Leave saved for ' + req.name + '.'); }
+    catch(e){ err.textContent = e.message; b.disabled = false; b.textContent = 'Save leave'; }
+  };
+}
+async function delLeave(id){
+  const l = S.leaves.find(x => x.id === id); if(!l) return;
+  if(!navigator.onLine) return JCW.toast('Deleting a leave needs internet.');
+  if(!confirm('Delete the ' + l.ty + ' of ' + l.t + ' (' + fmtD(l.f) + ' – ' + fmtD(l.to) + ')?\nThose dates will no longer show as Leave.')) return;
+  try{ const r = await JCW.api({ action:ONLY ? 'tal_delete' : 'tat_leave_delete', id }, 90000); S.leaves = r.leaves; lss(K('leaves'), S.leaves); render(); JCW.toast('Leave deleted.'); }
+  catch(e){ JCW.toast(e.message); }
+}
+
+/* day note */
+function openNote(){
+  const dlg = $('#dlg'), cur = noteFor(S.day);
+  $('#dlgBody').innerHTML = `<h2>Note for ${esc(nice(S.day))}</h2>
+    <div class="meta">Shown on this date for everyone (the date gets a yellow dot). Use it when college is closed or something happened.</div>
+    <div class="chips">${['College closed', 'Public holiday', 'Emergency closure', 'Staff meeting', 'Exam day'].map(t => `<button class="chip" data-chip="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <textarea id="noteTxt" maxlength="300" placeholder="Type the reason here…">${esc(cur)}</textarea>
+    <div class="acts"><button class="btn small primary" id="noteSave">Save note</button>${cur ? '<button class="btn small danger" id="noteClear">Remove note</button>' : ''}<button class="btn small" id="noteCancel">Cancel</button></div>`;
+  dlg.showModal();
+  const ta = $('#noteTxt');
+  dlg.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { ta.value = b.dataset.chip; ta.focus(); });
+  const commit = t => { nq[S.day] = { d:S.day, n:t, at:Date.now() }; lss(K('nq'), nq); dlg.close(); render(); JCW.toast(t ? 'Note saved.' : 'Note removed.'); later(); };
+  $('#noteSave').onclick = () => commit(ta.value.trim());
+  const c = $('#noteClear'); if(c) c.onclick = () => commit('');
+  $('#noteCancel').onclick = () => dlg.close();
+}
+
+/* register */
+function register(month){
+  const R = recordsOf(month), L = filtered();
+  const days = [...new Set(Object.values(R).filter(r => r.m && !isSun(r.d)).map(r => r.d))].sort();
+  const rows = L.map(p => {
+    const ms = days.map(d => eff(p, d, R));
+    return { p, cells:ms.map(m => LABEL[m] || ''), present:ms.filter(m => PRESENT[m]).length };
+  });
+  return { month, days, rows };
+}
+function consolidated(){
+  const months = S.months.slice().sort(), regs = months.map(register), days = regs.reduce((n, g) => n + g.days.length, 0);
+  const rows = filtered().map((p, i) => ({ p, each:regs.map(g => [g.days.length, g.rows[i].present]), present:regs.reduce((n, g) => n + g.rows[i].present, 0) }));
+  return { months, regs, rows, days };
+}
+const onLeave = () => ((S.people && S.people.others) || []).filter(p => p.teaching && (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
+const leaveLine = () => onLeave().length ? 'Not counted: ' + onLeave().map(p => p.name + (p.why ? ' (' + p.why + ')' : '')).join(', ') : '';
+function regHtml(){
+  const C = consolidated(), multi = C.months.length > 1, missing = C.months.filter(m => !have(m));
+  const chips = monthList().map(m => `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
+  return `<div class="card"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="crow" style="margin-top:6px">${chips}</div>
+    <input id="rq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher" value="${esc(S.q)}">
+    <div class="crow"><button class="btn primary" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
+    <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty; days of an entered leave count as Leave.</div>
+    ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
+    <div class="card tbl"><table><thead><tr><th rowspan="2">Teacher</th>${C.months.map(m => `<th colspan="2">${shortMonth(m)}</th>`).join('')}${multi ? '<th colspan="2">Total</th>' : ''}</tr>
+    <tr>${'<th>Working</th><th>Present</th>'.repeat(C.months.length + (multi ? 1 : 0))}</tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${r.each.map(x => `<td>${x[0]}</td><td><b>${x[1]}</b></td>`).join('')}${multi ? `<td>${C.days}</td><td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
+    ${leaveLine() ? `<div class="muted" style="margin-top:8px">${esc(leaveLine())}</div>` : ''}</div>`;
+}
+
+/* who is counted */
+function whoRows(L, on){
+  const q = S.wq.toLowerCase().split(/\s+/).filter(Boolean), off = S.busy || !navigator.onLine;
+  return L.filter(p => q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w))).map(p =>
+    `<label class="wh"><input type="checkbox" data-who="${esc(p.name)}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${esc(p.name)}</b><small>${esc([p.desig, p.dept, p.status].filter(Boolean).join(' · '))}${p.why ? ' · <b>' + esc(p.why) + '</b>' : ''}</small></span></label>`).join('') || '<div class="muted">Nobody.</div>';
+}
+function whoHtml(){
+  const O = S.people.others, left = O.filter(p => p.teaching), rest = O.filter(p => !p.teaching);
+  const box = (title, help, L, on) => `<div class="card"><b>${title}: ${L.length}</b><div class="muted">${help}</div>${whoRows(L, on)}</div>`;
+  return `<div class="card"><input id="wq" class="sq" type="search" placeholder="Search name" value="${esc(S.wq)}"><div class="muted">${navigator.onLine ? 'Tick to count, untick to leave out. Saved at once; marks already given are kept. For a leave with dates use the Leaves screen instead.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
+    + box('Counted', 'Shown for marking and in the register.', S.people.teachers, true)
+    + (left.length ? box('Teaching staff left out', 'Tick again when she is back.', left, false) : '')
+    + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false) + '</div>';
 }
 async function pick(name, on, why){
   S.busy = true; render();
   try{
     const r = await JCW.api({ action:'tat_pick_save', name, on, why }, 90000);
-    S.data.teachers = r.teachers; S.data.others = r.others; S.err = '';
-    lss(K('people'), { teachers:r.teachers, others:r.others });
-    const c = lsg(K('m_' + S.month), null); if(c) lss(K('m_' + S.month), Object.assign(c, { teachers:r.teachers, others:r.others }));
+    S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people); S.err = '';
     JCW.toast(name + (on ? ' is counted.' : ' is not counted.'));
   }catch(e){ S.err = e.message; }
-  S.busy = false;
-  const y = window.scrollY; render(); window.scrollTo(0, y);
-}
-function records(){                                    /* this month: 'date|teacher' -> record */
-  const out = {};
-  ((S.data && S.data.records) || []).forEach(r => { out[r.d + '|' + r.t] = r; });
-  Object.keys(queue).forEach(k => { if(queue[k].d.startsWith(S.month)) out[k] = queue[k]; });
-  return out;
-}
-function put(t, m, n){
-  const k = S.day + '|' + t;
-  queue[k] = { d:S.day, t, m, n, at:Date.now() };
-  if(!lss(K('queue'), queue)) S.err = 'This phone could not keep the mark. Stay online until it is sent.';
-}
-let sendP = null;                                      /* one send at a time; load() waits for it so it never reads older marks */
-function flush(){ if(!sendP) sendP = send().finally(() => { sendP = null; }); return sendP; }
-async function send(){
-  if(!navigator.onLine) return;
-  const sent = Object.assign({}, queue), keys = Object.keys(sent);
-  if(!keys.length) return;
-  S.sending = true; status();
-  try{
-    const r = await JCW.api({ action:'tat_save', records:keys.map(k => sent[k]) }, 120000);
-    const bad = new Set((r.skipped || []).map(x => x.d + '|' + x.t));
-    keys.forEach(k => {
-      if(queue[k] && queue[k].at === sent[k].at) delete queue[k];
-      const key = 'm_' + sent[k].d.slice(0, 7), c = lsg(K(key), null);          /* keep the phone's copy up to date */
-      if(c && !bad.has(k)){ c.records = c.records.filter(x => x.d + '|' + x.t !== k); if(sent[k].m) c.records.push(sent[k]); lss(K(key), c); if(sent[k].d.startsWith(S.month)) S.data = c; }
-    });
-    lss(K('queue'), queue);
-    S.err = bad.size ? 'Not saved: ' + r.skipped.map(x => x.t + ' (' + x.why + ')').join(', ') : '';
-  }catch(e){ S.err = e.message; }
-  S.sending = false; status();
-  if(!S.err && Object.keys(queue).length) later();
-}
-let timer = 0;
-const later = () => { clearTimeout(timer); timer = setTimeout(flush, 2500); };
-function status(){
-  const n = Object.keys(queue).length, el = $('#sync'); if(!el) return;
-  el.className = 'note ' + (S.err ? 'bad' : 'mid');
-  el.style.display = n || S.err ? '' : 'none';
-  el.textContent = S.err ? S.err + (n ? ' · ' + n + ' waiting on this phone.' : '') : S.sending ? 'Saving…' : navigator.onLine ? n + ' mark(s) waiting to be saved.' : 'No internet: ' + n + ' mark(s) kept on this phone. They are sent when internet returns (keep or reopen this page).';
-}
-
-/* ---------- screens ---------- */
-function filtered(){
-  const q = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-  return S.data.teachers.filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status)
-    && q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w)));
-}
-function pickers(){
-  const u = k => [...new Set(S.data.teachers.map(p => p[k]).filter(Boolean))].sort();
-  const sel = (id, all, list, cur) => `<select id="${id}"><option value="">${all}</option>${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  return sel('dept', 'All departments', u('dept'), S.dept) + sel('st', 'All staff', u('status'), S.status);
-}
-function render(){
-  const tabs = `<div class="tabs">${[['mark','Mark'], ['month','Month register'], ['who','Who is counted']].map(t => `<button type="button" data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>`;
-  let body;
-  if(!S.data) body = `<div class="sec">${S.err ? esc(S.err) : navigator.onLine ? 'Loading…' : 'Open this page once with internet, then it works offline.'}</div>`;
-  else body = S.tab === 'mark' ? markHtml() : S.tab === 'month' ? monthHtml() : whoHtml();
-  $('#app').innerHTML = tabs + '<div id="sync" class="note mid" style="display:none"></div>' + body;
-  status(); wire();
-}
-function markHtml(){
-  return `<div class="sec"><div class="row"><button class="btn" type="button" id="prev" aria-label="Previous day">‹</button><input type="date" id="day" value="${S.day}" max="${lastDay()}"><button class="btn" type="button" id="next" aria-label="Next day" ${S.day >= lastDay() ? 'disabled' : ''}>›</button><b>${esc(nice(S.day))}</b></div>
-    <div class="row" style="margin-top:8px"><input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}">${pickers()}</div>
-    <div class="sum" id="sum"></div>
-    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="all">Mark the unmarked Present</button></div>
-    ${S.data.partial ? '<div class="muted">Marks already saved for this month are not on this phone yet.</div>' : ''}</div><div id="list">${listHtml()}</div>`;
-}
-function listHtml(){
-  const R = records(); let dept = null;
-  return filtered().map(p => {
-    const r = R[S.day + '|' + p.name] || {};
-    const head = p.dept !== dept ? `<div class="dept">${esc((dept = p.dept) || 'No department')}</div>` : '';
-    return head + `<div class="t" data-t="${esc(p.name)}"><b>${esc(p.name)}</b><small>${esc([p.desig, p.status].filter(Boolean).join(' · '))}${r.n ? ' · Note: ' + esc(r.n) : ''}</small>
-      <div class="marks">${MARKS.map(m => `<button type="button" class="m ${m[0]} ${r.m === m[0] ? 'on' : ''}" data-m="${m[0]}" title="${m[2]}" aria-pressed="${r.m === m[0]}">${m[1]}</button>`).join('')}<button type="button" class="m ${r.n ? 'has' : ''}" data-note title="Note" aria-label="Note">✎</button></div></div>`;
-  }).join('') || '<div class="sec">No teacher matches.</div>';
-}
-function summary(){
-  const el = $('#sum'); if(!el) return;
-  const R = records(), L = filtered(), c = {};
-  L.forEach(p => { const m = (R[S.day + '|' + p.name] || {}).m || ''; c[m] = (c[m] || 0) + 1; });
-  const n = k => c[k] || 0;                                   /* Late and Official duty are present */
-  el.innerHTML = `<span>${L.length} teachers</span><span>Present ${n('P') + n('LT') + n('OD')}${n('LT') || n('OD') ? ' (late ' + n('LT') + ', duty ' + n('OD') + ')' : ''}</span><span>Absent ${n('A')}</span><span>Leave ${n('L')}</span><span>Not marked ${n('')}</span>`;
-}
-function register(month){
-  const R = recordsOf(month), L = filtered();
-  const days = [...new Set(Object.values(R).filter(r => r.m && !isSun(r.d)).map(r => r.d))].sort();
-  const rows = L.map(p => {
-    const cells = days.map(d => LABEL[(R[d + '|' + p.name] || {}).m] || '');
-    return { p, cells, present:days.filter(d => PRESENT[(R[d + '|' + p.name] || {}).m]).length };
-  });
-  return { month, days, rows };
-}
-/** all ticked months together: working and present days of each month, and the total */
-function consolidated(){
-  const months = S.months.slice().sort(), regs = months.map(register);
-  const days = regs.reduce((n, g) => n + g.days.length, 0);
-  const rows = filtered().map((p, i) => ({ p, each:regs.map(g => [g.days.length, g.rows[i].present]), present:regs.reduce((n, g) => n + g.rows[i].present, 0) }));
-  return { months, regs, rows, days };
-}
-const shortMonth = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short', year:'2-digit' });
-const period = months => months.length === 1 ? monthName(months[0]) : months.map(shortMonth).join(', ');
-const onLeave = () => S.data.others.filter(p => p.teaching && (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
-const leaveLine = () => onLeave().length ? 'Not counted: ' + onLeave().map(p => p.name + (p.why ? ' (' + p.why + ')' : '')).join(', ') : '';
-function monthChips(){
-  const d = new Date(), list = [];
-  for(let i = 11; i >= 0; i--) list.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
-  return list.map(m => `<button type="button" class="chip ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
-}
-function monthHtml(){
-  const C = consolidated(), multi = C.months.length > 1, missing = C.months.filter(m => !have(m));
-  return `<div class="sec"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="row" style="margin-top:6px">${monthChips()}</div>
-    <div class="row" style="margin-top:8px">${pickers()}<input type="search" id="q" placeholder="Search teacher" value="${esc(S.q)}"></div>
-    <div class="row" style="margin-top:8px"><button class="btn p" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
-    <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty.</div>
-    ${missing.length ? `<div class="note mid" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
-    <div class="sec scroll"><table><thead><tr><th rowspan="2">Teacher</th>${C.months.map(m => `<th colspan="2">${shortMonth(m)}</th>`).join('')}${multi ? '<th colspan="2">Total</th>' : ''}</tr>
-    <tr>${'<th>Working</th><th>Present</th>'.repeat(C.months.length + (multi ? 1 : 0))}</tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${r.each.map(x => `<td>${x[0]}</td><td><b>${x[1]}</b></td>`).join('')}${multi ? `<td>${C.days}</td><td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
-    ${leaveLine() ? `<div class="muted" style="margin-top:8px">${esc(leaveLine())}</div>` : ''}</div>`;
-}
-function whoRows(L, on){
-  const q = S.wq.toLowerCase().split(/\s+/).filter(Boolean);
-  return L.filter(p => q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w))).map(p =>
-    `<label class="who"><input type="checkbox" data-who="${esc(p.name)}" ${on ? 'checked' : ''} ${S.busy || !navigator.onLine ? 'disabled' : ''}><span><b>${esc(p.name)}</b><small>${esc([p.desig, p.dept, p.status].filter(Boolean).join(' · '))}${p.why ? ' · <b>' + esc(p.why) + '</b>' : ''}</small></span></label>`).join('') || '<div class="muted">Nobody.</div>';
-}
-function whoHtml(){
-  const leave = S.data.others.filter(p => p.teaching), rest = S.data.others.filter(p => !p.teaching);
-  const box = (title, help, L, on) => `<div class="sec"><b>${title}: ${L.length}</b><div class="muted">${help}</div>${whoRows(L, on)}</div>`;
-  return `<div class="sec"><div class="row"><input type="search" id="wq" placeholder="Search name" value="${esc(S.wq)}"></div><div class="muted" style="margin-top:6px">${navigator.onLine ? 'Tick to count, untick to leave out (for example on medical leave). Saved at once; marks already given are kept.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
-    + box('Counted', 'Shown for marking and in the register.', S.data.teachers, true)
-    + (leave.length ? box('Teaching staff left out', 'Tick again when she is back.', leave, false) : '')
-    + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false) + '</div>';
+  S.busy = false; render();
 }
 
 /* ---------- PDF / Excel ---------- */
@@ -280,12 +497,14 @@ async function exportFile(kind){
     if(kind === 'xl'){
       const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g)) }));
       if(multi) sheets.unshift({ name:'Consolidated', title, rows:[CHEADS(C)].concat(CLINES(C)) });
+      const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
+      if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
       const f = await JCW.xlsx(sheets, fileName(C, 'xlsx')); JCW.offer(f.blob, f.name, title); return;
     }
     await JCW.libs();
     const doc = JCW.newDoc('landscape');
     const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
-    let Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
+    const Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
     if(multi){
       JCW.table(doc, { startY:Y, head:[CHEADS(C)], body:CLINES(C).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
         styles:{ fontSize:C.months.length > 6 ? 6.6 : 7.8, cellPadding:1, halign:'center', lineWidth:0.1 }, headStyles:{ halign:'center' },
@@ -298,7 +517,38 @@ async function exportFile(kind){
 }
 
 /* ---------- events ---------- */
-function goDay(d){ if(!d || d > today()) return; if(isSun(d)){ JCW.toast('Sunday: no attendance.'); $('#day').value = S.day; return; } S.day = d; if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load(); } else render(); }
+function setView(v){
+  S.view = v; S.q = ''; S.f = 'all';
+  if(v === 'reg') load(S.months); else render();
+}
+function setDay(d){
+  if(!d || d > today()) return;
+  if(isSun(d)){ JCW.toast('Sunday: no attendance.'); return; }
+  S.day = d;
+  if(d.slice(0, 7) !== S.month){ S.month = d.slice(0, 7); load([S.month]); } else refreshMark();
+  centerStrip();
+}
+function wireList(){
+  const lw = $('#lw'); if(!lw) return;
+  lw.onclick = e => {
+    const b = e.target.closest('button'), li = e.target.closest('[data-t]'); if(!b || !li || b.disabled) return;
+    const t = li.dataset.t, r = recordsOf(S.month)[S.day + '|' + t] || {};
+    if(b.hasAttribute('data-note')){
+      const n = prompt('Note for ' + t + ' on ' + nice(S.day), r.n || ''); if(n === null) return;
+      if(n.trim() && !r.m){ alert('Mark P, A, L, Late or Duty first, then add the note.'); return; }
+      put(t, r.m || '', n.trim());
+    } else if(b.dataset.v) put(t, r.m === b.dataset.v ? '' : b.dataset.v, r.n || '');       /* tap again to clear */
+    else return;
+    refreshMark(); later();
+  };
+  document.querySelectorAll('[data-all]').forEach(c => c.onchange = () => {
+    const v = c.dataset.all, R = recordsOf(S.month), L = filtered().filter(p => !eff(p, S.day, R));
+    c.checked = false;
+    if(!L.length){ JCW.toast('Nobody is unmarked.'); return; }
+    L.forEach(p => put(p.name, v, (R[S.day + '|' + p.name] || {}).n || ''));
+    refreshMark(); later(); JCW.toast(L.length + ' teacher(s) marked ' + NAMES[v] + '.');
+  });
+}
 function wireWho(){
   document.querySelectorAll('[data-who]').forEach(c => c.onchange = () => {
     if(c.checked){ pick(c.dataset.who, true, ''); return; }
@@ -308,46 +558,41 @@ function wireWho(){
   });
 }
 function wire(){
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab === 'month') loadMonths(); else render(); });
+  const on = (id, ev, fn) => { const e = document.getElementById(id); if(e) e[ev] = fn; };
+  on('panelBtn', 'onclick', () => { S.hid = true; lss(K('hid'), true); render(); });
+  on('miniBar', 'onclick', () => { S.hid = false; lss(K('hid'), false); render(); });
+  on('statusChip', 'onclick', () => { flush(); JCW.toast(S.err || (waiting() ? waiting() + ' item(s) waiting on this phone.' + (navigator.onLine ? '' : ' They are sent when internet returns.') : 'Everything is saved.')); });
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+  on('selDept', 'onchange', e => { S.dept = e.target.value; render(); });
+  on('selSt', 'onchange', e => { S.status = e.target.value; render(); });
+  on('selMon', 'onchange', e => { S.month = e.target.value; S.day = S.month === today().slice(0, 7) ? lastDay() : S.month + '-02'; if(isSun(S.day)) S.day = S.month + '-03'; load([S.month]); });
+  const strip = $('#strip');
+  if(strip) strip.onclick = e => { const b = e.target.closest('[data-day]'); if(b && !b.disabled) setDay(b.dataset.day); };
+  on('todayBtn', 'onclick', () => { S.month = lastDay().slice(0, 7); S.day = lastDay(); load([S.month]); });
+  on('noteBtn', 'onclick', openNote);
+  on('sl', 'onclick', e => { if(e.target.closest('[data-act="note"]')) openNote(); });
+  on('sq', 'oninput', e => { S.q = e.target.value; $('#lw').innerHTML = listHtml(); wireList(); });
+  const fl = $('#fl'); if(fl) fl.onclick = e => { const b = e.target.closest('[data-f]'); if(b){ S.f = b.dataset.f; refreshMark(); } };
+  wireList();
+  on('lvAdd', 'onclick', () => openLeave());
+  document.querySelectorAll('[data-lvedit]').forEach(b => b.onclick = () => openLeave(S.leaves.find(x => x.id === b.dataset.lvedit)));
+  document.querySelectorAll('[data-lvdel]').forEach(b => b.onclick = () => delLeave(b.dataset.lvdel));
+  document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { S.lf = b.dataset.lf; render(); });
+  on('lq', 'onchange', e => { S.lq = e.target.value; render(); });
   document.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => {
-    const m = b.dataset.mon, on = S.months.includes(m);
-    if(on && S.months.length === 1) return;
-    S.months = on ? S.months.filter(x => x !== m) : S.months.concat(m);
-    loadMonths();
+    const m = b.dataset.mon, sel = S.months.includes(m);
+    if(sel && S.months.length === 1) return;
+    S.months = sel ? S.months.filter(x => x !== m) : S.months.concat(m); load(S.months);
   });
-  wireWho();
-  const on = (id, ev, fn) => { const e = $('#' + id); if(e) e[ev] = fn; };
-  const step = n => goDay(shift(S.day, n));
-  on('prev', 'onclick', () => step(-1)); on('next', 'onclick', () => step(1));
-  on('day', 'onchange', e => goDay(e.target.value));
-  on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
-  on('q', 'oninput', e => { S.q = e.target.value; if(S.tab === 'mark'){ $('#list').innerHTML = listHtml(); summary(); } });
-  on('q', 'onchange', () => { if(S.tab === 'month') render(); });
-  on('dept', 'onchange', e => { S.dept = e.target.value; render(); });
-  on('st', 'onchange', e => { S.status = e.target.value; render(); });
+  on('rq', 'onchange', e => { S.q = e.target.value; render(); });
   on('pdf', 'onclick', () => exportFile('pdf')); on('xl', 'onclick', () => exportFile('xl'));
-  on('all', 'onclick', () => {
-    const R = records(), L = filtered().filter(p => !(R[S.day + '|' + p.name] || {}).m);
-    if(!L.length || !confirm('Mark ' + L.length + ' teacher(s) Present for ' + nice(S.day) + '?')) return;
-    L.forEach(p => put(p.name, 'P', (R[S.day + '|' + p.name] || {}).n || ''));
-    render(); later();
-  });
-  on('list', 'onclick', e => {
-    const b = e.target.closest('button'), card = e.target.closest('[data-t]'); if(!b || !card) return;
-    const t = card.dataset.t, r = records()[S.day + '|' + t] || {};
-    if(b.hasAttribute('data-note')){
-      const n = prompt('Note for ' + t, r.n || ''); if(n === null) return;
-      if(n.trim() && !r.m){ alert('Mark P, A, L, Late or Duty first, then add the note.'); return; }
-      put(t, r.m || '', n.trim());
-    } else put(t, r.m === b.dataset.m ? '' : b.dataset.m, r.n || '');       /* tap again to clear */
-    const y = window.scrollY; $('#list').innerHTML = listHtml(); window.scrollTo(0, y); summary(); status(); later();
-  });
-  summary();
+  on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
+  wireWho();
 }
-window.addEventListener('online', () => load().then(() => { if(S.tab === 'month') loadMonths(); }));
+window.addEventListener('online', () => load(S.view === 'reg' ? S.months : [S.month]));
 window.addEventListener('offline', status);
-if(!ME) $('#app').innerHTML = '<div class="sec">Sign in to the attendance app first, then come back here.</div>';
-else load();
+render();
+if(ME) load([S.month]);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
