@@ -117,7 +117,7 @@ ul.list{list-style:none;margin:0;padding:0}
 .crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .lv{border-left:5px solid var(--leave)}.lv.now{background:var(--leave-bg)}.lv.gone{opacity:.7;border-left-color:var(--none)}
 .lv b{font-size:15.5px}.lv .ty{display:inline-block;margin:3px 0;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px;background:var(--leave);color:#fff}
-.tbl{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+.tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
 label.wh input{width:22px;height:22px;flex:none;accent-color:var(--accent)}label.wh small{display:block;color:var(--muted)}
@@ -160,7 +160,10 @@ const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'
 const fmtD = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
 const monthName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
 const shortMonth = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short', year:'2-digit' });
-const period = months => months.length === 1 ? monthName(months[0]) : months.map(shortMonth).join(', ');
+const nextM = m => { const d = new Date(m + '-15T12:00'); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); };
+const runs = months => months.every((m, i) => !i || m === nextM(months[i - 1]));
+const period = months => months.length === 1 ? monthName(months[0]) : runs(months) ? shortMonth(months[0]) + ' - ' + shortMonth(months[months.length - 1]) : months.map(shortMonth).join(', ');
+const periodCaps = months => months.length === 1 ? monthName(months[0]).toUpperCase() : runs(months) ? (new Date(months[0] + '-15T12:00').toLocaleDateString('en-GB', { month:'long' }) + ' to ' + new Date(months[months.length - 1] + '-15T12:00').toLocaleDateString('en-GB', { month:'long' })).toUpperCase() : months.map(m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short' })).join(', ').toUpperCase();
 const workDays = (f, t) => { let n = 0; for(let d = new Date(f + 'T12:00'), e = new Date(t + 'T12:00'); d <= e; d.setDate(d.getDate() + 1)) if(d.getDay() !== 0) n++; return n; };
 const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const IC = {
@@ -446,8 +449,7 @@ function regHtml(){
     <div class="crow"><button class="btn primary" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
     <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty; days of an entered leave count as Leave.</div>
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
-    <div class="card tbl"><table><thead><tr><th rowspan="2">Teacher</th>${C.months.map(m => `<th colspan="2">${shortMonth(m)}</th>`).join('')}${multi ? '<th colspan="2">Total</th>' : ''}</tr>
-    <tr>${'<th>Working</th><th>Present</th>'.repeat(C.months.length + (multi ? 1 : 0))}</tr></thead><tbody>${C.rows.map(r => `<tr><td>${esc(r.p.name)}<div class="muted">${esc(r.p.desig)}</div></td>${r.each.map(x => `<td>${x[0]}</td><td><b>${x[1]}</b></td>`).join('')}${multi ? `<td>${C.days}</td><td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
+    <div class="card tbl"><table class="rep"><thead><tr><th>Teacher</th><th>Designation</th><th>Department</th>${C.months.map((m, i) => `<th>${shortMonth(m)}<br>(${C.regs[i].days.length} WD)</th>`).join('')}${multi ? `<th>TOTAL<br>(${C.days} WD)</th>` : ''}</tr></thead><tbody>${C.rows.map(r => `<tr><td class="l">${esc(r.p.name)}</td><td>${esc(r.p.desig)}</td><td>${esc(r.p.dept)}</td>${r.each.map(x => `<td>${x[1]}</td>`).join('')}${multi ? `<td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
     ${leaveLine() ? `<div class="muted" style="margin-top:8px">${esc(leaveLine())}</div>` : ''}</div>`;
 }
 
@@ -478,8 +480,8 @@ async function pick(name, on, why){
 /* ---------- PDF / Excel ---------- */
 const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['Working days', 'Present']);
 const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [G.days.length, r.present]));
-const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(...C.months.map(m => [shortMonth(m) + ' working', shortMonth(m) + ' present']), ['Total working', 'Total present']);
-const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(...r.each, [C.days, r.present]));
+const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
+const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext) => 'Teacher Attendance ' + (C.months.length === 1 ? monthName(C.months[0]) : 'Consolidated ' + shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
 function monthTable(doc, G, Y){
   JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
@@ -504,13 +506,21 @@ async function exportFile(kind){
     await JCW.libs();
     const doc = JCW.newDoc('landscape');
     const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
-    const Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
     if(multi){
-      JCW.table(doc, { startY:Y, head:[CHEADS(C)], body:CLINES(C).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
-        styles:{ fontSize:C.months.length > 6 ? 6.6 : 7.8, cellPadding:1, halign:'center', lineWidth:0.1 }, headStyles:{ halign:'center' },
-        columnStyles:{ 0:{ halign:'left' }, 1:{ halign:'left' }, 2:{ halign:'left' } } });
-      marked.forEach(g => { doc.addPage(); monthTable(doc, g, JCW.heading(doc, JCW.TOP, 'Daily register, ' + monthName(g.month), sub)); });
-    } else monthTable(doc, C.regs[0], Y);
+      const w = doc.internal.pageSize.getWidth(), n = C.months.length;
+      doc.setFont('helvetica', 'bold'); doc.setTextColor(0, 0, 0); doc.setFontSize(17); doc.text(title, w / 2, 16, { align:'center' });
+      doc.setFontSize(13); doc.text(periodCaps(C.months), w / 2, 23, { align:'center' });
+      let Y = 27; if(sub || leaveLine()){ doc.setFont('helvetica', 'normal'); doc.setFontSize(8); const ls = doc.splitTextToSize([sub, leaveLine()].filter(Boolean).join('. '), w - 20).slice(0, 2); doc.text(ls, w / 2, 29, { align:'center' }); Y = 29 + ls.length * 3.6; }
+      const hd = CHEADS(C).map(x => x.replace(' (', '\n('));
+      JCW.table(doc, { startY:Y, head:[hd], body:CLINES(C).map(r => r.map(String)), margin:{ top:12, left:8, right:8, bottom:14 }, theme:'grid',
+        styles:{ fontSize:n > 8 ? 8.5 : 10, cellPadding:1.4, halign:'center', valign:'middle', lineWidth:0.25, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
+        headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold', halign:'center', lineWidth:0.25, lineColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] },
+        columnStyles:{ 0:{ halign:'left', fontStyle:'bold' } }, showHead:'everyPage' });
+      marked.forEach(g => { doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Daily register, ' + monthName(g.month), sub)); });
+      JCW.finalize(doc, { noBand:true, footer:'pages' }); JCW.offer(doc.output('blob'), fileName(C, 'pdf'), title); return;
+    }
+    const Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
+    monthTable(doc, C.regs[0], Y);
     JCW.finalize(doc);
     JCW.offer(doc.output('blob'), fileName(C, 'pdf'), title);
   }catch(e){ JCW.toast(e.message); }
