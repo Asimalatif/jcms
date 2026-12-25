@@ -165,6 +165,7 @@ const nextM = m => { const d = new Date(m + '-15T12:00'); d.setMonth(d.getMonth(
 const runs = months => months.every((m, i) => !i || m === nextM(months[i - 1]));
 const period = months => months.length === 1 ? monthName(months[0]) : runs(months) ? shortMonth(months[0]) + ' - ' + shortMonth(months[months.length - 1]) : months.map(shortMonth).join(', ');
 const periodCaps = months => months.length === 1 ? monthName(months[0]).toUpperCase() : runs(months) ? (new Date(months[0] + '-15T12:00').toLocaleDateString('en-GB', { month:'long' }) + ' to ' + new Date(months[months.length - 1] + '-15T12:00').toLocaleDateString('en-GB', { month:'long' })).toUpperCase() : months.map(m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'short' })).join(', ').toUpperCase();
+const fmtDM = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day:'numeric', month:'long' });
 const workDays = (f, t) => { let n = 0; for(let d = new Date(f + 'T12:00'), e = new Date(t + 'T12:00'); d <= e; d.setDate(d.getDate() + 1)) if(d.getDay() !== 0) n++; return n; };
 const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const IC = {
@@ -195,7 +196,7 @@ function noteFor(d){
 }
 const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const leaveFor = (name, d) => S.leaves.find(l => norm(l.t) === norm(name) && l.f <= d && d <= l.to);
-const holFor = d => S.hols.find(h => h.f <= d && d <= h.to);
+const holFor = d => S.hols.find(h => h.y ? d.slice(0, 4) >= h.f.slice(0, 4) && h.f.slice(5) <= d.slice(5) && d.slice(5) <= h.to.slice(5) : h.f <= d && d <= h.to);
 const eff = (p, d, R) => leaveFor(p.name, d) ? 'L' : ((R[d + '|' + p.name] || {}).m || '');
 async function load(months){
   render();
@@ -415,9 +416,10 @@ const holAction = k => (ONLY ? 'tal_hol_' : 'tat_hol_') + k;
 function holHtml(){
   const t = today(), L = S.hols.slice().sort((a, b) => b.f.localeCompare(a.f));
   return `<div class="card"><div class="crow"><button class="btn primary" id="holAdd" style="flex:1">+ Add holiday or vacation</button></div>
+    <div class="crow" style="margin-top:8px"><button class="btn" id="holSeed">Add Pakistan public holidays</button></div>
     <div class="muted" style="margin-top:8px">Public holidays, winter and summer vacations. These dates are greyed out in the date row, nobody can be marked, and they are not counted as working days.${navigator.onLine ? '' : ' Adding or changing needs internet.'}</div></div>
     ${L.map(h => { const st = h.to < t ? 'gone' : h.f <= t ? 'now' : 'soon'; return `<div class="card lv ${st}"><b>${esc(h.n)}</b>
-      <div>${esc(fmtD(h.f))}${h.to !== h.f ? ' – ' + esc(fmtD(h.to)) : ''} · ${workDays(h.f, h.to)} day(s) without Sundays</div>
+      <div>${h.y ? esc(fmtDM(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtDM(h.to)) : '') + ' <b>every year</b>' : esc(fmtD(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtD(h.to)) : '')} · ${workDays(h.f, h.to)} day(s) without Sundays</div>
       <div class="muted">${st === 'now' ? '<b>On now</b>' : st === 'soon' ? 'Not started' : 'Ended'}${h.by ? ' · entered by ' + esc(h.by) : ''}</div>
       <div class="crow" style="margin-top:8px"><button class="btn small" data-holedit="${esc(h.id)}">Change</button><button class="btn small danger" data-holdel="${esc(h.id)}">Delete</button></div></div>`; }).join('') || '<div class="note0">No holiday entered.</div>'}`;
 }
@@ -429,6 +431,7 @@ function openHol(h){
     <label for="hN">Name</label><input id="hN" type="text" maxlength="60" value="${esc(h.n || '')}" placeholder="e.g. Winter vacation">
     <label for="hF">First day</label><input id="hF" type="date" value="${esc(h.f || '')}">
     <label for="hT">Last day</label><input id="hT" type="date" value="${esc(h.to || '')}">
+    <label class="wh" style="border:0"><input type="checkbox" id="hY" ${h.y ? 'checked' : ''}><span><b>Repeats every year on these dates</b><small>For fixed dates such as Independence Day. Not for Eid, which moves every year.</small></span></label>
     <div class="err" id="hErr" role="alert"></div>
     <div class="acts"><button class="btn small primary grow" id="hSave">Save</button><button class="btn small grow" id="hCancel">Cancel</button></div>`;
   dlg.showModal();
@@ -438,11 +441,19 @@ function openHol(h){
   $('#hSave').onclick = async () => {
     const b = $('#hSave'), err = $('#hErr'); err.textContent = '';
     if(!navigator.onLine){ err.textContent = 'This needs internet.'; return; }
-    const req = { action:holAction('save'), id:h.id || '', name:$('#hN').value.trim(), from:$('#hF').value, to:$('#hT').value || $('#hF').value };
+    const req = { action:holAction('save'), id:h.id || '', name:$('#hN').value.trim(), from:$('#hF').value, to:$('#hT').value || $('#hF').value, yearly:$('#hY').checked };
     b.disabled = true; b.textContent = 'Saving…';
     try{ const r = await JCW.api(req, 90000); S.hols = r.holidays; lss(K('hols'), S.hols); dlg.close(); render(); JCW.toast('Saved: ' + req.name + '.'); }
     catch(e){ err.textContent = e.message; b.disabled = false; b.textContent = 'Save'; }
   };
+}
+async function seedHol(){
+  if(!navigator.onLine) return JCW.toast('This needs internet.');
+  const y = new Date().getFullYear();
+  const moon = y === 2026 ? [{ n:'Eid-ul-Fitr', f:'2026-03-21', to:'2026-03-23' }, { n:'Eid-ul-Azha', f:'2026-05-27', to:'2026-05-29' }, { n:'Ashura (9th & 10th Muharram)', f:'2026-06-24', to:'2026-06-25' }, { n:'Eid Milad-un-Nabi', f:'2026-08-25', to:'2026-08-25' }] : [];
+  if(!confirm('Add the fixed national holidays (Kashmir Day, Pakistan Day, Labour Day, Youm-e-Takbeer, Independence Day, Allama Iqbal Day, Quaid-e-Azam Day) so that they repeat every year' + (moon.length ? ', and the expected Eid, Ashura and Milad dates of ' + y : '') + '?\nThe moon-dependent days must be changed when the dates are announced. Holidays you already have are not added twice.')) return;
+  try{ const r = await JCW.api({ action:holAction('seed'), year:y, moon }, 90000); S.hols = r.holidays; lss(K('hols'), S.hols); render(); JCW.toast(r.added + ' holiday(s) added.'); }
+  catch(e){ JCW.toast(e.message); }
 }
 async function delHol(id){
   const h = S.hols.find(x => x.id === id); if(!h) return;
@@ -631,6 +642,7 @@ function wire(){
   wireList();
   on('lvAdd', 'onclick', () => openLeave());
   on('holAdd', 'onclick', () => openHol());
+  on('holSeed', 'onclick', seedHol);
   document.querySelectorAll('[data-holedit]').forEach(b => b.onclick = () => openHol(S.hols.find(x => x.id === b.dataset.holedit)));
   document.querySelectorAll('[data-holdel]').forEach(b => b.onclick = () => delHol(b.dataset.holdel));
   document.querySelectorAll('[data-lvedit]').forEach(b => b.onclick = () => openLeave(S.leaves.find(x => x.id === b.dataset.lvedit)));
