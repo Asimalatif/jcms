@@ -136,6 +136,8 @@ async function xlsx(sheets, fileName){
     const merges = [{ s:{ r:0, c:0 }, e:{ r:0, c:n - 1 } }, { s:{ r:1, c:0 }, e:{ r:1, c:n - 1 } }];
     (sh.groupRows || []).forEach(ri => merges.push({ s:{ r:ri + 2, c:0 }, e:{ r:ri + 2, c:n - 1 } }));
     (sh.merges || []).forEach(m => merges.push({ s:{ r:m[0] + 2, c:m[1] }, e:{ r:m[2] + 2, c:m[3] } }));
+    (sh.fills || []).forEach(f => { const a = X.utils.encode_cell({ r:f[0] + 2, c:f[1] }); if(!ws[a]) ws[a] = { t:'s', v:'' };
+      ws[a].s = Object.assign({}, ws[a].s, { fill:{ patternType:'solid', fgColor:{ rgb:f[2] } }, font:{ bold:true, color:{ rgb:f[3] || '2B1912' } }, alignment:{ vertical:'center', horizontal:'center', textRotation:f[4] || 0, wrapText:true } }); });
     ws['!merges'] = merges;
     ws['!cols'] = sh.cols ? sh.cols.map(w => ({ wch:w })) : Array.from({ length:n }, (_, c) => ({ wch:Math.min(48, Math.max(8, ...rows.map(r => String(r[c] == null ? '' : r[c]).length + 2))) }));
     ws['!rows'] = [{ hpt:22 }, {}, { hpt:28 }];

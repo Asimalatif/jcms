@@ -539,28 +539,28 @@ async function pick(name, on, why){
 }
 
 /* ---------- PDF / Excel ---------- */
-const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['TOTAL']);
-const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? G.kind[j] : '')), [r.present]));
+const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['WORKING DAYS', 'TOTAL']);
+const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? G.kind[j] : '')), [G.days.length, r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
 function monthTable(doc, G, Y){
-  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 36 + 25 + 19 + 11, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
+  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 36 + 25 + 19 + 13 + 11, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
   const cs = { 0:{ cellWidth:7 }, 1:{ halign:'left', cellWidth:36 }, 2:{ halign:'left', cellWidth:25 }, 3:{ halign:'left', cellWidth:19 } };
   for(let i = 0; i < n; i++) cs[i + 4] = { cellWidth:dayW };
-  cs[n + 4] = { cellWidth:11, fontStyle:'bold' };
+  cs[n + 4] = { cellWidth:13, fontStyle:'bold' }; cs[n + 5] = { cellWidth:11, fontStyle:'bold' };
   /* blocks of Sunday / holiday columns, filled grey (the ink saver turns any dark fill into a very light grey), label written upright once per page */
   const blk = [], rows = G.rows.length;
   G.kind.forEach((k, i) => { if(!k) return; const last = blk[blk.length - 1]; if(last && last.to === i - 1 && last.k === k) last.to = i; else blk.push({ k, from:i, to:i }); });
   const at = {}; blk.forEach(b => { for(let i = b.from; i <= b.to; i++) at[i + 4] = b; });
   const body = LINES(G).map((r, ri) => r.map((v, ci) => {
     const b = at[ci];
-    if(b) return { content:'', styles:{ fillColor:[0, 0, 0], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } };
-    if(ci > 3 && ci <= n + 3 && v === 'A') return { content:v, styles:{ fillColor:[0, 0, 0], fontStyle:'bold' } };
+    if(b) return { content:'', styles:{ fillColor:[230, 184, 183], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } };
+    if(ci > 3 && ci <= n + 3 && v === 'A') return { content:v, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } };
     return ci > 3 && ci <= n + 3 && v === 'ON DUTY' ? 'ON\nDUTY' : String(v);
   }));
   const span = {};
-  JCW.table(doc, { startY:Y, head:[HEADS(G)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
+  JCW.table(doc, { startY:Y, head:[HEADS(G).map(x => x === 'WORKING DAYS' ? 'WORKING\nDAYS' : x)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
     styles:{ fontSize:4.8, cellPadding:{ top:0.7, bottom:0.7, left:0.15, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
     headStyles:{ fontSize:6, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage',
     didDrawCell:h => { const b = h.section === 'body' && at[h.column.index]; if(!b) return;
@@ -573,7 +573,19 @@ function monthTable(doc, G, Y){
     doc.setTextColor(0, 0, 0); doc.text(c.b.k, (c.x0 + c.x1) / 2 + fs * 0.12, (c.y0 + c.y1) / 2 + doc.getTextWidth(c.b.k) / 2, { angle:90 }); });
   doc.setPage(cur);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0, 0, 0);
-  doc.text('P present · A absent · LEAVE on leave · LATE and ON DUTY count as present in TOTAL · working days: ' + G.days.length, 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
+  doc.text('P present · A absent · LEAVE on leave · LATE and ON DUTY count as present in TOTAL · WORKING DAYS = days attendance was taken, without Sundays and holidays', 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
+}
+/* Excel: Sunday / holiday blocks merged down the rows (pink, upright text), absent cells red with white text */
+function dailyFx(G){
+  const R = G.rows.length, fills = [], merges = [];
+  G.rows.forEach((r, i) => r.cells.forEach((c, j) => { if(c === 'A') fills.push([i + 1, j + 4, 'FF0000', 'FFFFFF']); }));
+  let from = -1;
+  for(let j = 0; j <= G.kind.length; j++){
+    const k = G.kind[j] || '', prev = from >= 0 ? G.kind[from] : '';
+    if(from >= 0 && k !== prev){ merges.push([1, from + 4, R, j - 1 + 4]); for(let i = 1; i <= R; i++) for(let c = from; c < j; c++) fills.push([i, c + 4, 'E6B8B7', '2B1912', i === 1 && c === from ? 90 : 0]); from = -1; }
+    if(from < 0 && k) from = j;
+  }
+  return R ? { fills, merges } : {};
 }
 async function exportFile(kind){
   if(S.months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
@@ -584,18 +596,22 @@ async function exportFile(kind){
   try{
     JCW.toast('Preparing…');
     if(kind === 'xl'){
-      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g, true)) }));
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g, true)), ...dailyFx(g) }));
       sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report, ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
       const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
       if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
       const f = await JCW.xlsx(sheets, fileName(C, 'xlsx', 'cons')); JCW.offer(f.blob, f.name, 'Teacher Attendance, ' + period(C.months)); return;
     }
     await JCW.libs();
+    /* the daily register keeps its colours (red A, pink blocks): the ink saver decides per document, so switch it off just while this one is created */
+    const KEY = 'jcw_color_pdf', was = (() => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } })();
+    if(daily) try{ localStorage.setItem(KEY, '1'); }catch(e){}
     const doc = JCW.newDoc('landscape');
+    try{ if(was === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, was); }catch(e){}
     const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
     if(daily){
-      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, JCW.TOP, 'Teacher Attendance Daily Register, ' + monthName(g.month), [sub, leaveLine()].filter(Boolean).join('. '))); });
-      JCW.finalize(doc); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'daily'), title); return;
+      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Jinnah College for Women · Teacher Attendance Daily Register, ' + monthName(g.month), [sub, leaveLine()].filter(Boolean).join('. '))); });
+      JCW.finalize(doc, { noBand:true }); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'daily'), title); return;
     }
     {
       const w = doc.internal.pageSize.getWidth(), n = C.months.length;
