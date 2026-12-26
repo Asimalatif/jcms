@@ -120,7 +120,7 @@ ul.list{list-style:none;margin:0;padding:0}
 .day.hol{background:repeating-linear-gradient(45deg,#e9dcd8,#e9dcd8 4px,#f3eae7 4px,#f3eae7 8px)}
 .calg{margin-top:8px}.calh,.calw{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:3px}.calh span{text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
 .cd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11px}.cd b{font-size:13px}.cd em{font-style:normal;font-size:9px;font-weight:700;min-height:11px}
-.cd.sun,.cd.hol{background:#e6b8b7;border-color:#d9a3a1}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mLT em,.cd.mOD em,.cd.mP em{color:var(--ok,#1b7f4b)}
+.cd.sun,.cd.hol{background:#e6b8b7;border-color:#d9a3a1}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mP{background:#c6efce;border-color:#9fd9ac}.cd.mP em{color:#000;font-size:17px;font-weight:800;line-height:1}.cd.mLT,.cd.mOD{background:#e3f5e7;border-color:#b9e2c3}.cd.mLT em,.cd.mOD em{color:#14683b}
 .tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -526,7 +526,7 @@ function calHtml(){
       return `<span class="cd ${cls}" ${c.hol ? `title="${esc(c.hol)}"` : ''}><b>${c.d}</b><em>${lab === 'ON DUTY' ? 'DUTY' : lab}</em></span>`; }).join('')}</div>`).join('')}</div>
       <div class="muted" style="margin-top:6px">${esc(calLine(M))}</div>${M.hols.length ? `<div class="muted">Holidays: ${esc(M.hols.map(x => x.n).join(', '))}</div>` : ''}</div>`;
   });
-  return h + `<div class="muted" style="margin:4px 4px 12px">P present · A absent (red) · LATE and DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked yet.</div>`;
+  return h + `<div class="muted" style="margin:4px 4px 12px">P present · A absent (red) · LATE and DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked yet. Green = present.</div>`;
 }
 async function exportCal(){
   const months = S.months.slice().sort();
@@ -552,11 +552,14 @@ async function exportCal(){
         if(c.kind === 'sun' || c.kind === 'hol') return { content:txt, styles:{ fillColor:[230, 184, 183] } };
         if(c.mark === 'A') return { content:txt, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } };
         if(c.mark === 'L') return { content:txt, styles:{ fillColor:[255, 242, 204] } };
+        if(c.mark === 'P') return { content:c.d + '\n ', styles:{ fillColor:[198, 239, 206], P:1 } };
+        if(c.mark === 'LT' || c.mark === 'OD') return { content:txt, styles:{ fillColor:[227, 245, 231] } };
         return txt;
       }));
       JCW.table(doc, { startY:Y + 6, head:[CALMON], body, margin:{ top:14, left:14, right:14, bottom:14 }, theme:'grid', pageBreak:'avoid',
         styles:{ fontSize:8, cellPadding:1.2, halign:'center', valign:'middle', lineWidth:0.2, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255], minCellHeight:11 },
-        headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold' }, alternateRowStyles:{ fillColor:[255, 255, 255] } });
+        headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold' }, alternateRowStyles:{ fillColor:[255, 255, 255] },
+        didDrawCell:h => { const r = h.cell.raw; if(h.section === 'body' && r && r.styles && r.styles.P){ doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(0, 0, 0); doc.text('P', h.cell.x + h.cell.width / 2, h.cell.y + h.cell.height - 2.2, { align:'center' }); } } });
       let y = doc.lastAutoTable.finalY + 4;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(0, 0, 0); doc.text(calLine(M), 14, y);
       if(M.hols.length){ y += 4; doc.setFontSize(7.5); doc.text('Holidays: ' + M.hols.map(x => x.n).join(', '), 14, y); }
