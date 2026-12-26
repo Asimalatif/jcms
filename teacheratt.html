@@ -149,7 +149,7 @@ const K = k => 'tat_' + k + '_' + ME;
 const ONLY = new URLSearchParams(location.search).get('only') === 'leaves';       /* the leave in-charge: leaves only */
 const BTNS = [['P','P','p'], ['A','A','a'], ['L','L','l'], ['LT','Late','t'], ['OD','Duty','d']];
 const NAMES = { P:'Present', A:'Absent', L:'Leave', LT:'Late', OD:'Official duty' };
-const LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' }, PRESENT = { P:1, LT:1, OD:1 };
+const DLABEL = { P:'P', A:'A', L:'LEAVE', LT:'LATE', OD:'ON DUTY' }, LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' }, PRESENT = { P:1, LT:1, OD:1 };
 const LEAVES = ['Medical leave', 'Maternity leave', 'Ex-Pakistan leave', 'Umrah', 'Hajj', 'Study leave', 'Casual leave', 'Earned leave', 'Other leave'];
 const WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -488,10 +488,12 @@ function register(month){
   for(let d = 1; d <= last; d++){ const ds = month + '-' + String(d).padStart(2, '0'); if(ds <= today()) cal.push(ds); }
   const rows = L.map(p => {
     const ms = days.map(d => eff(p, d, R));
-    const cells = cal.map(d => isSun(d) ? 'S' : holFor(d) ? 'H' : LABEL[eff(p, d, R)] || '');
+    const cells = cal.map(d => isSun(d) || holFor(d) ? '' : DLABEL[eff(p, d, R)] || '');
     return { p, cells, present:ms.filter(m => PRESENT[m]).length };
   });
-  return { month, days, cal, rows };
+  /* Sundays and holidays: one block per run (a vacation swallows the Sundays inside it) */
+  const kind = cal.map(d => { const h = holFor(d); return h ? h.n.toUpperCase() : isSun(d) ? 'SUNDAY' : ''; });
+  return { month, days, cal, kind, rows };
 }
 function consolidated(){
   const months = S.months.slice().sort(), regs = months.map(register), days = regs.reduce((n, g) => n + g.days.length, 0);
@@ -537,22 +539,41 @@ async function pick(name, on, why){
 }
 
 /* ---------- PDF / Excel ---------- */
-const HEADS = G => ['Teacher', 'Designation'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['Working days', 'Present']);
-const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [G.days.length, r.present]));
+const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['TOTAL']);
+const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? G.kind[j] : '')), [r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
-const LEGEND = 'P present · A absent · L leave · Lt late · OD duty (Late and Duty count as present) · S Sunday · H holiday · blank = not marked';
 function monthTable(doc, G, Y){
-  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), W = w - 16, fixed = 34 + 25 + 13 + 13, dayW = Math.min(8, (W - fixed) / Math.max(1, n));
-  const cs = { 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } };
-  for(let i = 0; i < n; i++) cs[i + 2] = { cellWidth:dayW };
-  cs[n + 2] = { cellWidth:13 }; cs[n + 3] = { cellWidth:13 };
-  JCW.table(doc, { startY:Y, head:[HEADS(G).map((x, i) => i === n + 2 ? 'Working\ndays' : x)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
-    styles:{ fontSize:6.8, cellPadding:1, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
-    headStyles:{ fontSize:6.8, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage', });
+  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 36 + 25 + 19 + 11, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
+  const cs = { 0:{ cellWidth:7 }, 1:{ halign:'left', cellWidth:36 }, 2:{ halign:'left', cellWidth:25 }, 3:{ halign:'left', cellWidth:19 } };
+  for(let i = 0; i < n; i++) cs[i + 4] = { cellWidth:dayW };
+  cs[n + 4] = { cellWidth:11, fontStyle:'bold' };
+  /* blocks of Sunday / holiday columns, filled grey (the ink saver turns any dark fill into a very light grey), label written upright once per page */
+  const blk = [], rows = G.rows.length;
+  G.kind.forEach((k, i) => { if(!k) return; const last = blk[blk.length - 1]; if(last && last.to === i - 1 && last.k === k) last.to = i; else blk.push({ k, from:i, to:i }); });
+  const at = {}; blk.forEach(b => { for(let i = b.from; i <= b.to; i++) at[i + 4] = b; });
+  const body = LINES(G).map((r, ri) => r.map((v, ci) => {
+    const b = at[ci];
+    if(b) return { content:'', styles:{ fillColor:[0, 0, 0], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } };
+    if(ci > 3 && ci <= n + 3 && v === 'A') return { content:v, styles:{ fillColor:[0, 0, 0], fontStyle:'bold' } };
+    return ci > 3 && ci <= n + 3 && v === 'ON DUTY' ? 'ON\nDUTY' : String(v);
+  }));
+  const span = {};
+  JCW.table(doc, { startY:Y, head:[HEADS(G)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
+    styles:{ fontSize:4.8, cellPadding:{ top:0.7, bottom:0.7, left:0.15, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
+    headStyles:{ fontSize:6, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage',
+    didDrawCell:h => { const b = h.section === 'body' && at[h.column.index]; if(!b) return;
+      const pgn = doc.internal.getCurrentPageInfo().pageNumber, k = pgn + '|' + b.from, c = span[k] || (span[k] = { b, pg:pgn, y0:h.cell.y, y1:h.cell.y + h.cell.height, x0:Infinity, x1:0 });
+      c.y0 = Math.min(c.y0, h.cell.y); c.y1 = Math.max(c.y1, h.cell.y + h.cell.height); c.x0 = Math.min(c.x0, h.cell.x); c.x1 = Math.max(c.x1, h.cell.x + h.cell.width); } });
+  const cur = doc.internal.getCurrentPageInfo().pageNumber;
+  Object.keys(span).forEach(k => { const c = span[k]; doc.setPage(c.pg);
+    let fs = 8; doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); const room = c.y1 - c.y0 - 3, wd = doc.getTextWidth(c.b.k);
+    if(wd > room) { fs = Math.max(4, fs * room / wd); doc.setFontSize(fs); }
+    doc.setTextColor(0, 0, 0); doc.text(c.b.k, (c.x0 + c.x1) / 2 + fs * 0.12, (c.y0 + c.y1) / 2 + doc.getTextWidth(c.b.k) / 2, { angle:90 }); });
+  doc.setPage(cur);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0, 0, 0);
-  doc.text(LEGEND, 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
+  doc.text('P present · A absent · LEAVE on leave · LATE and ON DUTY count as present in TOTAL · working days: ' + G.days.length, 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
 }
 async function exportFile(kind){
   if(S.months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
@@ -563,7 +584,7 @@ async function exportFile(kind){
   try{
     JCW.toast('Preparing…');
     if(kind === 'xl'){
-      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g)) }));
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g, true)) }));
       sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report, ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
       const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
       if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
