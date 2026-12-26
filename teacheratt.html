@@ -118,6 +118,9 @@ ul.list{list-style:none;margin:0;padding:0}
 .lv{border-left:5px solid var(--leave)}.lv.now{background:var(--leave-bg)}.lv.gone{opacity:.7;border-left-color:var(--none)}
 .lv b{font-size:15.5px}.lv .ty{display:inline-block;margin:3px 0;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px;background:var(--leave);color:#fff}
 .day.hol{background:repeating-linear-gradient(45deg,#e9dcd8,#e9dcd8 4px,#f3eae7 4px,#f3eae7 8px)}
+.calg{margin-top:8px}.calh,.calw{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:3px}.calh span{text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
+.cd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11px}.cd b{font-size:13px}.cd em{font-style:normal;font-size:9px;font-weight:700;min-height:11px}
+.cd.sun,.cd.hol{background:#e6b8b7;border-color:#d9a3a1}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mLT em,.cd.mOD em,.cd.mP em{color:var(--ok,#1b7f4b)}
 .tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -147,6 +150,7 @@ const lss = (k, v) => { try{ localStorage.setItem('csa2_' + k, JSON.stringify(v)
 const ME = String(lsg('user', '')).toLowerCase(), MYNAME = lsg('teacher', '') || ME;
 const K = k => 'tat_' + k + '_' + ME;
 const ONLY = new URLSearchParams(location.search).get('only') === 'leaves';       /* the leave in-charge: leaves only */
+const MINE = new URLSearchParams(location.search).get('me') === '1';             /* a teacher's own login: her own calendar only */
 const BTNS = [['P','P','p'], ['A','A','a'], ['L','L','l'], ['LT','Late','t'], ['OD','Duty','d']];
 const NAMES = { P:'Present', A:'Absent', L:'Leave', LT:'Late', OD:'Official duty' };
 const DLABEL = { P:'P', A:'A', L:'LEAVE', LT:'LATE', OD:'ON DUTY' }, LABEL = { P:'P', A:'A', L:'L', LT:'Lt', OD:'OD' }, PRESENT = { P:1, LT:1, OD:1 };
@@ -175,8 +179,8 @@ const IC = {
   down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
 };
 
-const S = { view: ONLY ? 'leaves' : 'mark', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
-  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:lsg(K('can'), { mark:!ONLY }), err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
+const S = { view: MINE ? 'cal' : ONLY ? 'leaves' : 'mark', ct:'', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
+  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:lsg(K('can'), { mark:!ONLY && !MINE }), err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
 let queue = lsg(K('queue'), {});                          /* 'date|teacher' -> mark waiting to be sent */
 let nq = lsg(K('nq'), {});                                /* date -> day note waiting to be sent */
 const waiting = () => Object.keys(queue).length + Object.keys(nq).length;
@@ -204,12 +208,13 @@ async function load(months){
   S.loading = true; status();
   try{
     await flush();
-    const r = await JCW.api({ action:ONLY ? 'tal_list' : 'tat_list', months }, 120000);
+    const r = await JCW.api({ action:MINE ? 'tat_mine' : ONLY ? 'tal_list' : 'tat_list', months }, 120000);
+    if(MINE){ r.teachers = [r.me]; r.others = []; r.can = { mark:false }; S.ct = r.me.name; }
     S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people);
     S.leaves = r.leaves || []; lss(K('leaves'), S.leaves);
     S.hols = r.holidays || []; lss(K('hols'), S.hols);
     S.can = r.can || { mark:true }; lss(K('can'), S.can);
-    (r.months || []).forEach(m => lss(K('m_' + m), { records:r.records.filter(x => x.d.startsWith(m)), notes:(r.notes || []).filter(x => x.d.startsWith(m)) }));
+    (r.months || []).forEach(m => lss(K('m_' + m), { records:r.records.filter(x => x.d.startsWith(m)), notes:(r.notes || []).filter(x => x.d.startsWith(m)), wd:(r.wd || []).filter(x => x.startsWith(m)) }));
     if(!waiting()) S.err = '';
   }catch(e){ S.err = e.message; }
   S.loading = false; render();
@@ -290,7 +295,7 @@ function numsHtml(){
 }
 
 /* ---------- screens ---------- */
-const VIEWS = () => S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['hol','Holidays'], ['reg','Register'], ['who','Staff']] : [['leaves','Leaves'], ['hol','Holidays']];
+const VIEWS = () => MINE ? [['cal','My attendance']] : S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['hol','Holidays'], ['reg','Register'], ['cal','Calendar'], ['who','Staff']] : [['leaves','Leaves'], ['hol','Holidays']];
 function heroHtml(){
   const v = S.view, opts = (arr, cur, f) => arr.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(f ? f(x) : x)}</option>`).join('');
   const T = teachers(), u = k => [...new Set(T.map(p => p[k]).filter(Boolean))].sort();
@@ -311,16 +316,16 @@ function miniText(){
   const c = tally(); return nice(S.day) + ' · ' + c.P + ' P · ' + c.A + ' A · ' + c.L + ' L';
 }
 function render(){
-  if(!S.can.mark && S.view !== 'leaves' && S.view !== 'hol') S.view = 'leaves';
+  if(MINE) S.view = 'cal'; else if(!S.can.mark && S.view !== 'leaves' && S.view !== 'hol') S.view = 'leaves';
   const sy = window.scrollY;
   let body;
   if(!ME) body = '<div class="note0">Sign in to the attendance app first, then come back here.</div>';
   else if(!S.people) body = `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading the teachers…' : 'Open this page once with internet, then it works offline.'}</div>`;
-  else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'hol' ? holHtml() : S.view === 'reg' ? regHtml() : whoHtml();
+  else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'hol' ? holHtml() : S.view === 'reg' ? regHtml() : S.view === 'cal' ? calHtml() : whoHtml();
   $('#app').className = S.hid ? 'hidden' : '';
   $('#app').innerHTML = `<div class="stick"><header class="top"><div class="row1">
       <a class="hideBtn" href="index.html" aria-label="Home" title="Home">${IC.home}</a>
-      <div class="ttl"><h1>Teacher attendance</h1><div class="teacher">${esc(MYNAME)}${!S.can.mark ? ' · leaves' : ''}</div></div>
+      <div class="ttl"><h1>${MINE ? 'My attendance' : 'Teacher attendance'}</h1><div class="teacher">${esc(MYNAME)}${!S.can.mark && !MINE ? ' · leaves' : ''}</div></div>
       <button class="hideBtn" id="panelBtn" aria-expanded="${!S.hid}" aria-label="${S.hid ? 'Show' : 'Hide'} controls">${IC.up}</button>
       <button class="sync" id="statusChip" aria-label="Sync status"><span class="dot"></span><span id="statusTxt"></span></button></div></header>
       <button class="mini" id="miniBar" aria-label="Show controls"><span class="mi"><span class="mt" id="miniTxt">${esc(miniText())}</span>${IC.down}</span></button>
@@ -480,6 +485,90 @@ function openNote(){
   $('#noteCancel').onclick = () => dlg.close();
 }
 
+/* calendar of one teacher: every date of the chosen months, absent in red */
+const CALMON = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+function monthDays(m){ if(MINE){ const c = cache(m); return (c && c.wd) || []; } return register(m).days; }
+function calModel(m, name){
+  const [y, mo] = m.split('-').map(Number), n = new Date(y, mo, 0).getDate(), R = recordsOf(m), p = { name }, wd = new Set(monthDays(m)), t = today();
+  const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7, cells = [], cnt = { P:0, LT:0, OD:0, A:0, L:0, none:0 }, hols = [];
+  for(let i = 0; i < lead; i++) cells.push({ kind:'blank' });
+  for(let d = 1; d <= n; d++){
+    const ds = m + '-' + String(d).padStart(2, '0'), h = holFor(ds);
+    if(h && !hols.some(x => x.n === h.n)) hols.push({ n:h.n, from:ds });
+    let c;
+    if(h) c = { kind:'hol', hol:h.n };
+    else if(isSun(ds)) c = { kind:'sun' };
+    else if(ds > t) c = { kind:'fut' };
+    else { const mk = eff(p, ds, R); c = { kind:'day', mark:mk }; if(wd.has(ds)){ if(mk) cnt[mk]++; else cnt.none++; } }
+    c.d = d; c.ds = ds; cells.push(c);
+  }
+  while(cells.length % 7) cells.push({ kind:'blank' });
+  const weeks = []; for(let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return { m, weeks, cnt, wd:wd.size, present:cnt.P + cnt.LT + cnt.OD, hols };
+}
+const calLine = M => 'Working days ' + M.wd + ' · Present ' + M.present + (M.cnt.LT || M.cnt.OD ? ' (Late ' + M.cnt.LT + ', On duty ' + M.cnt.OD + ')' : '') + ' · Absent ' + M.cnt.A + ' · Leave ' + M.cnt.L + (M.cnt.none ? ' · Not marked ' + M.cnt.none : '');
+function calHtml(){
+  const months = S.months.slice().sort(), missing = months.filter(m => !have(m));
+  const chips = monthList().map(m => `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
+  const T = teachers(), pick = MINE ? '' : `<input id="ctq" class="sq" style="margin-top:8px" list="ctl" type="search" placeholder="Search teacher, then choose the name" value="${esc(S.ct)}" autocomplete="off"><datalist id="ctl">${T.map(p => `<option value="${esc(p.name)}">${esc(p.dept)}</option>`).join('')}</datalist>`;
+  const who = S.ct ? T.concat((S.people && S.people.others) || []).find(p => norm(p.name) === norm(S.ct)) : null;
+  let h = `<div class="card"><div class="muted">${MINE ? 'Tap one month, or several.' : 'Search a teacher, then tap one month, or several.'}</div><div class="crow" style="margin-top:6px">${chips}</div>${pick}
+    ${S.ct ? `<div class="crow"><button class="btn primary" type="button" id="pdfc">Calendar PDF</button></div>` : ''}
+    ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>`;
+  if(!S.ct) return h + '<div class="note0">Search a teacher above to see her calendar.</div>';
+  h += `<div class="card"><b>${esc(S.ct)}</b><div class="muted">${esc(who ? [who.desig, who.dept].filter(Boolean).join(' · ') : '')}</div></div>`;
+  months.forEach(m => {
+    const M = calModel(m, S.ct);
+    h += `<div class="card"><b>${esc(monthName(m))}</b><div class="calg"><div class="calh">${CALMON.map(x => `<span>${x}</span>`).join('')}</div>${M.weeks.map(w => `<div class="calw">${w.map(c => {
+      if(c.kind === 'blank') return '<i></i>';
+      const lab = c.kind === 'sun' ? 'SUN' : c.kind === 'hol' ? 'HOL' : c.kind === 'day' ? (DLABEL[c.mark] || '') : '';
+      const cls = c.kind === 'day' ? (c.mark ? 'm' + c.mark : '') : c.kind;
+      return `<span class="cd ${cls}" ${c.hol ? `title="${esc(c.hol)}"` : ''}><b>${c.d}</b><em>${lab === 'ON DUTY' ? 'DUTY' : lab}</em></span>`; }).join('')}</div>`).join('')}</div>
+      <div class="muted" style="margin-top:6px">${esc(calLine(M))}</div>${M.hols.length ? `<div class="muted">Holidays: ${esc(M.hols.map(x => x.n).join(', '))}</div>` : ''}</div>`;
+  });
+  return h + `<div class="muted" style="margin:4px 4px 12px">P present · A absent (red) · LATE and DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked yet.</div>`;
+}
+async function exportCal(){
+  const months = S.months.slice().sort();
+  if(months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
+  try{
+    JCW.toast('Preparing…');
+    await JCW.libs();
+    const KEY = 'jcw_color_pdf', was = (() => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } })();
+    try{ localStorage.setItem(KEY, '1'); }catch(e){}                              /* the ink saver decides per document: this one keeps the red A */
+    const doc = JCW.newDoc('portrait');
+    try{ if(was === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, was); }catch(e){}
+    const who = (teachers().concat((S.people && S.people.others) || [])).find(p => norm(p.name) === norm(S.ct)) || { name:S.ct };
+    const title = 'Teacher Attendance Calendar, ' + period(months);
+    let Y = JCW.heading(doc, 6, title, 'Jinnah College for Women · ' + S.ct + (who.desig || who.dept ? ' · ' + [who.desig, who.dept].filter(Boolean).join(' · ') : ''));
+    const ph = doc.internal.pageSize.getHeight();
+    months.forEach((m, i) => {
+      const M = calModel(m, S.ct);
+      if(Y > ph - 105){ doc.addPage(); Y = 14; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(0, 0, 0); doc.text(monthName(m), 14, Y + 4);
+      const body = M.weeks.map(w => w.map(c => {
+        if(c.kind === 'blank') return '';
+        const lab = c.kind === 'sun' ? 'SUN' : c.kind === 'hol' ? 'HOL' : c.kind === 'day' ? (DLABEL[c.mark] || '') : '', txt = c.d + '\n' + lab;
+        if(c.kind === 'sun' || c.kind === 'hol') return { content:txt, styles:{ fillColor:[230, 184, 183] } };
+        if(c.mark === 'A') return { content:txt, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } };
+        if(c.mark === 'L') return { content:txt, styles:{ fillColor:[255, 242, 204] } };
+        return txt;
+      }));
+      JCW.table(doc, { startY:Y + 6, head:[CALMON], body, margin:{ top:14, left:14, right:14, bottom:14 }, theme:'grid', pageBreak:'avoid',
+        styles:{ fontSize:8, cellPadding:1.2, halign:'center', valign:'middle', lineWidth:0.2, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255], minCellHeight:11 },
+        headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold' }, alternateRowStyles:{ fillColor:[255, 255, 255] } });
+      let y = doc.lastAutoTable.finalY + 4;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(0, 0, 0); doc.text(calLine(M), 14, y);
+      if(M.hols.length){ y += 4; doc.setFontSize(7.5); doc.text('Holidays: ' + M.hols.map(x => x.n).join(', '), 14, y); }
+      Y = y + 8;
+    });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(0, 0, 0);
+    doc.text('P present · A absent · LATE and ON DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked', 14, Y);
+    JCW.finalize(doc, { noBand:true });
+    JCW.offer(doc.output('blob'), 'Teacher Attendance Calendar ' + S.ct.replace(/[^A-Za-z0-9 ]+/g, '') + ' ' + period(months) + ' as on ' + today() + '.pdf', title);
+  }catch(e){ JCW.toast(e.message); }
+}
+
 /* register */
 function register(month){
   const R = recordsOf(month), L = filtered();
@@ -631,7 +720,7 @@ async function exportFile(kind){
 /* ---------- events ---------- */
 function setView(v){
   S.view = v; S.q = ''; S.f = 'all';
-  if(v === 'reg') load(S.months); else render();
+  if(v === 'reg' || v === 'cal') load(S.months); else render();
 }
 function setDay(d){
   if(!d || d > today()) return;
@@ -701,14 +790,18 @@ function wire(){
     S.months = sel ? S.months.filter(x => x !== m) : S.months.concat(m); load(S.months);
   });
   on('rq', 'onchange', e => { S.q = e.target.value; render(); });
+  on('pdfc', 'onclick', exportCal);
+  on('ctq', 'onchange', e => { const v = norm(e.target.value), T = teachers(), hit = T.find(p => norm(p.name) === v) || (T.filter(p => norm(p.name).includes(v)).length === 1 ? T.filter(p => norm(p.name).includes(v))[0] : null); if(hit){ S.ct = hit.name; render(); } else if(!v){ S.ct = ''; render(); } else JCW.toast('Choose the name from the list.'); });
   on('pdf', 'onclick', () => exportFile('pdf')); on('pdfd', 'onclick', () => exportFile('daily')); on('xl', 'onclick', () => exportFile('xl'));
   on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
   wireWho();
 }
-window.addEventListener('online', () => load(S.view === 'reg' ? S.months : [S.month]));
+window.addEventListener('online', () => load(S.view === 'reg' || S.view === 'cal' ? S.months : [S.month]));
 window.addEventListener('offline', status);
+if(MINE && S.people && S.people.teachers[0]) S.ct = S.people.teachers[0].name;
+if(MINE) S.months = [lastDay().slice(0, 7)];
 render();
-if(ME) load([S.month]);
+if(ME) load(MINE || S.view === 'cal' ? S.months : [S.month]);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
