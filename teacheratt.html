@@ -484,11 +484,14 @@ function openNote(){
 function register(month){
   const R = recordsOf(month), L = filtered();
   const days = [...new Set(Object.values(R).filter(r => r.m && !isSun(r.d) && !holFor(r.d)).map(r => r.d))].sort();
+  const [yy, mm] = month.split('-').map(Number), last = new Date(yy, mm, 0).getDate(), cal = [];
+  for(let d = 1; d <= last; d++){ const ds = month + '-' + String(d).padStart(2, '0'); if(ds <= today()) cal.push(ds); }
   const rows = L.map(p => {
     const ms = days.map(d => eff(p, d, R));
-    return { p, cells:ms.map(m => LABEL[m] || ''), present:ms.filter(m => PRESENT[m]).length };
+    const cells = cal.map(d => isSun(d) ? 'S' : holFor(d) ? 'H' : LABEL[eff(p, d, R)] || '');
+    return { p, cells, present:ms.filter(m => PRESENT[m]).length };
   });
-  return { month, days, rows };
+  return { month, days, cal, rows };
 }
 function consolidated(){
   const months = S.months.slice().sort(), regs = months.map(register), days = regs.reduce((n, g) => n + g.days.length, 0);
@@ -502,7 +505,7 @@ function regHtml(){
   const chips = monthList().map(m => `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
   return `<div class="card"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="crow" style="margin-top:6px">${chips}</div>
     <input id="rq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher" value="${esc(S.q)}">
-    <div class="crow"><button class="btn primary" type="button" id="pdf">${multi ? 'Consolidated PDF' : 'PDF register'}</button><button class="btn" type="button" id="xl">Excel</button></div>
+    <div class="crow"><button class="btn primary" type="button" id="pdf">Consolidated PDF</button><button class="btn primary" type="button" id="pdfd">Daily register PDF</button><button class="btn" type="button" id="xl">Excel (both)</button></div>
     <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty; days of an entered leave count as Leave.</div>
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
     <div class="card tbl"><table class="rep"><thead><tr><th>Teacher</th><th>Designation</th><th>Department</th>${C.months.map((m, i) => `<th>${shortMonth(m)}<br>(${C.regs[i].days.length} WD)</th>`).join('')}${multi ? `<th>TOTAL<br>(${C.days} WD)</th>` : ''}</tr></thead><tbody>${C.rows.map(r => `<tr><td class="l">${esc(r.p.name)}</td><td>${esc(r.p.desig)}</td><td>${esc(r.p.dept)}</td>${r.each.map(x => `<td>${x[1]}</td>`).join('')}${multi ? `<td><b>${r.present}</b></td>` : ''}</tr>`).join('')}</tbody></table>
@@ -534,35 +537,46 @@ async function pick(name, on, why){
 }
 
 /* ---------- PDF / Excel ---------- */
-const HEADS = G => ['Teacher', 'Designation'].concat(G.days.map(d => String(Number(d.slice(8)))), ['Working days', 'Present']);
+const HEADS = G => ['Teacher', 'Designation'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['Working days', 'Present']);
 const LINES = G => G.rows.map(r => [r.p.name, r.p.desig].concat(r.cells, [G.days.length, r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
-const fileName = (C, ext) => 'Teacher Attendance ' + (C.months.length === 1 ? monthName(C.months[0]) : 'Consolidated ' + shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
+const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
+const LEGEND = 'P present · A absent · L leave · Lt late · OD duty (Late and Duty count as present) · S Sunday · H holiday · blank = not marked';
 function monthTable(doc, G, Y){
-  JCW.table(doc, { startY:Y, head:[HEADS(G)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 },
-    styles:{ fontSize:6.6, cellPadding:0.8, halign:'center', lineWidth:0.1 }, headStyles:{ fontSize:6.6, halign:'center' },
-    columnStyles:{ 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } } });
+  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), W = w - 16, fixed = 34 + 25 + 13 + 13, dayW = Math.min(8, (W - fixed) / Math.max(1, n));
+  const cs = { 0:{ halign:'left', cellWidth:34 }, 1:{ halign:'left', cellWidth:25 } };
+  for(let i = 0; i < n; i++) cs[i + 2] = { cellWidth:dayW };
+  cs[n + 2] = { cellWidth:13 }; cs[n + 3] = { cellWidth:13 };
+  JCW.table(doc, { startY:Y, head:[HEADS(G).map((x, i) => i === n + 2 ? 'Working\ndays' : x)], body:LINES(G).map(r => r.map(String)), margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
+    styles:{ fontSize:6.8, cellPadding:1, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
+    headStyles:{ fontSize:6.8, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage', });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0, 0, 0);
+  doc.text(LEGEND, 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
 }
 async function exportFile(kind){
   if(S.months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
   const C = consolidated(), multi = C.months.length > 1;
-  const title = 'Teacher Attendance ' + (multi ? 'Consolidated Report' : 'Register') + ', ' + period(C.months);
+  const daily = kind === 'daily', title = 'Teacher Attendance ' + (daily ? 'Daily Register' : 'Consolidated Report') + ', ' + period(C.months);
   if(!C.days){ JCW.toast('No attendance is marked in the chosen month(s).'); return; }
   const marked = C.regs.filter(g => g.days.length);
   try{
     JCW.toast('Preparing…');
     if(kind === 'xl'){
-      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g)) }));
-      if(multi) sheets.unshift({ name:'Consolidated', title, rows:[CHEADS(C)].concat(CLINES(C)) });
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g)) }));
+      sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report, ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
       const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
       if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
-      const f = await JCW.xlsx(sheets, fileName(C, 'xlsx')); JCW.offer(f.blob, f.name, title); return;
+      const f = await JCW.xlsx(sheets, fileName(C, 'xlsx', 'cons')); JCW.offer(f.blob, f.name, 'Teacher Attendance, ' + period(C.months)); return;
     }
     await JCW.libs();
     const doc = JCW.newDoc('landscape');
     const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
-    if(multi){
+    if(daily){
+      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, JCW.TOP, 'Teacher Attendance Daily Register, ' + monthName(g.month), [sub, leaveLine()].filter(Boolean).join('. '))); });
+      JCW.finalize(doc); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'daily'), title); return;
+    }
+    {
       const w = doc.internal.pageSize.getWidth(), n = C.months.length;
       doc.setFont('helvetica', 'bold'); doc.setTextColor(0, 0, 0); doc.setFontSize(17); doc.text(title, w / 2, 16, { align:'center' });
       doc.setFontSize(13); doc.text(periodCaps(C.months), w / 2, 23, { align:'center' });
@@ -572,13 +586,8 @@ async function exportFile(kind){
         styles:{ fontSize:n > 8 ? 8.5 : 10, cellPadding:1.4, halign:'center', valign:'middle', lineWidth:0.25, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
         headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold', halign:'center', lineWidth:0.25, lineColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] },
         columnStyles:{ 0:{ halign:'left', fontStyle:'bold' } }, showHead:'everyPage' });
-      marked.forEach(g => { doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Daily register, ' + monthName(g.month), sub)); });
-      JCW.finalize(doc, { noBand:true, footer:'pages' }); JCW.offer(doc.output('blob'), fileName(C, 'pdf'), title); return;
+      JCW.finalize(doc, { noBand:true, footer:'pages' }); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'cons'), title); return;
     }
-    const Y = JCW.heading(doc, JCW.TOP, title, [sub, leaveLine()].filter(Boolean).join('. '));
-    monthTable(doc, C.regs[0], Y);
-    JCW.finalize(doc);
-    JCW.offer(doc.output('blob'), fileName(C, 'pdf'), title);
   }catch(e){ JCW.toast(e.message); }
 }
 
@@ -655,7 +664,7 @@ function wire(){
     S.months = sel ? S.months.filter(x => x !== m) : S.months.concat(m); load(S.months);
   });
   on('rq', 'onchange', e => { S.q = e.target.value; render(); });
-  on('pdf', 'onclick', () => exportFile('pdf')); on('xl', 'onclick', () => exportFile('xl'));
+  on('pdf', 'onclick', () => exportFile('pdf')); on('pdfd', 'onclick', () => exportFile('daily')); on('xl', 'onclick', () => exportFile('xl'));
   on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
   wireWho();
 }
