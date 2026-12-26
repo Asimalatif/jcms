@@ -3720,7 +3720,7 @@ function lowRow(x){
 /* v8.19 services the admin switched on for this login (e.g. a computer assistant): one button per page */
 const SVC_PAGES = { admission:['Admissions', 'admission.html'], idcards:['Student ID (chest) cards', 'idcards.html'], certificates:['Provisional certificates', 'certificates.html'],
   board:['Board results', 'board.html'], duties:['Exam duty lists', 'duties.html'], collegereports:['College reports', 'reports.html'], shortage:['Attendance shortage', 'shortage.html'],
-  leaves:['Approved leaves', 'leaves.html'], recordsummary:['Marked-Missed entries', 'recordsummary.html'], admintools:['Admin tools', 'admintools.html'], teacheratt:['Teacher attendance', 'teacheratt.html'], teacherleave:['Teacher leaves', 'teacheratt.html?only=leaves'], physical:['Physical verification (my duty)', 'physical.html'], whatsapp:['WhatsApp Lookup (Chief Proctor)', 'whatsapp.html'] };
+  leaves:['Approved leaves', 'leaves.html'], recordsummary:['Marked-Missed entries', 'recordsummary.html'], admintools:['Admin tools', 'admintools.html'], teacheratt:['Teacher attendance', 'teacheratt.html'], teacherleave:['Teacher leaves', 'teacheratt.html?only=leaves'], myattendance:['My attendance', 'teacheratt.html?me=1'], physical:['Physical verification (my duty)', 'physical.html'], whatsapp:['WhatsApp Lookup (Chief Proctor)', 'whatsapp.html'] };
 /* physical verification duty of this login (PhysicalVerification.gs → whoami.pvd): her team's area, filled in on physical.html */
 function pvCard(){
   const L = store.get('pvd', []); if(!Array.isArray(L) || !L.length) return '';
