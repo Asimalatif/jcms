@@ -680,7 +680,7 @@ async function pick(name, on, why){
 
 /* ---------- PDF / Excel ---------- */
 const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['WORKING DAYS', 'TOTAL']);
-const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] && !G.kind[j] ? r.lv[j].ty : G.kind[j]) : '')), [G.days.length, r.present]));
+const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] ? r.lv[j].ty : G.kind[j]) : '')), [G.days.length, r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
@@ -697,10 +697,10 @@ function monthTable(doc, G, Y){
     const out = [], lvRow = G.rows[ri].lv;
     for(let ci = 0; ci < r.length; ci++){
       const v = r[ci], b = at[ci], day = ci > 3 && ci <= n + 3;
-      if(b){ out.push({ content:'', styles:{ fillColor:[230, 184, 183], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } }); continue; }
+      if(b && !(day && lvRow[ci - 4])){ out.push({ content:'', styles:{ fillColor:[230, 184, 183], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } }); continue; }
       const lv = day && lvRow[ci - 4];
       if(lv){                                   /* a leave from the Leaves tab: its full name, merged across its dates (broken only by Sunday / holiday blocks) */
-        let e = ci; while(e + 1 <= n + 3 && !at[e + 1] && lvRow[e - 3] && lvRow[e - 3].id === lv.id) e++;
+        let e = ci; while(e + 1 <= n + 3 && lvRow[e - 3] && lvRow[e - 3].id === lv.id) e++;      /* the leave carries on through Sundays and holidays in her row */
         const span = e - ci + 1; out.push({ content:span > 1 ? lv.ty.toUpperCase() : 'LEAVE', colSpan:span, styles:{ fillColor:[255, 242, 204], fontStyle:'bold' } }); ci = e; continue;
       }
       if(day && v === 'A') out.push({ content:v, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } });
@@ -713,7 +713,7 @@ function monthTable(doc, G, Y){
   JCW.table(doc, { startY:Y, head:[HEADS(G).map(x => x === 'WORKING DAYS' ? 'WORKING\nDAYS' : x)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
     styles:{ fontSize:4.8, cellPadding:{ top:0.7, bottom:0.7, left:0.15, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
     headStyles:{ fontSize:6, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage',
-    didDrawCell:h => { const b = h.section === 'body' && at[h.column.index]; if(!b) return;
+    didDrawCell:h => { const b = h.section === 'body' && at[h.column.index]; if(!b || (h.cell.raw && h.cell.raw.colSpan)) return;
       const pgn = doc.internal.getCurrentPageInfo().pageNumber, k = pgn + '|' + b.from, c = span[k] || (span[k] = { b, pg:pgn, y0:h.cell.y, y1:h.cell.y + h.cell.height, x0:Infinity, x1:0 });
       c.y0 = Math.min(c.y0, h.cell.y); c.y1 = Math.max(c.y1, h.cell.y + h.cell.height); c.x0 = Math.min(c.x0, h.cell.x); c.x1 = Math.max(c.x1, h.cell.x + h.cell.width); } });
   const cur = doc.internal.getCurrentPageInfo().pageNumber;
@@ -727,16 +727,21 @@ function monthTable(doc, G, Y){
 }
 /* Excel: Sunday / holiday blocks merged down the rows (pink, upright text), absent cells red with white text */
 function dailyFx(G){
-  const R = G.rows.length, fills = [], merges = [];
+  const R = G.rows.length, fills = [], merges = [], covered = G.rows.map(() => ({}));
   G.rows.forEach((r, i) => {
     r.cells.forEach((c, j) => { if(c === 'A') fills.push([i + 1, j + 4, 'FF0000', 'FFFFFF']); else if(c === 'L') fills.push([i + 1, j + 4, 'FFD1DC', '2B1912']); });
-    for(let j = 0; j < r.lv.length; j++){ const lv = r.lv[j]; if(!lv || G.kind[j]) continue; let e = j; while(e + 1 < r.lv.length && !G.kind[e + 1] && r.lv[e + 1] && r.lv[e + 1].id === lv.id) e++;
-      if(e > j) merges.push([i + 1, j + 4, i + 1, e + 4]); for(let c = j; c <= e; c++) fills.push([i + 1, c + 4, 'FFF2CC', '2B1912']); j = e; }
+    for(let j = 0; j < r.lv.length; j++){ const lv = r.lv[j]; if(!lv) continue; let e = j; while(e + 1 < r.lv.length && r.lv[e + 1] && r.lv[e + 1].id === lv.id) e++;      /* a leave carries on through Sundays and holidays */
+      if(e > j) merges.push([i + 1, j + 4, i + 1, e + 4]); for(let c = j; c <= e; c++){ fills.push([i + 1, c + 4, 'FFF2CC', '2B1912']); covered[i][c] = 1; } j = e; }
   });
   let from = -1;
   for(let j = 0; j <= G.kind.length; j++){
     const k = G.kind[j] || '', prev = from >= 0 ? G.kind[from] : '';
-    if(from >= 0 && k !== prev){ merges.push([1, from + 4, R, j - 1 + 4]); for(let i = 1; i <= R; i++) for(let c = from; c < j; c++) fills.push([i, c + 4, 'E6B8B7', '2B1912', i === 1 && c === from ? 90 : 0]); from = -1; }
+    if(from >= 0 && k !== prev){
+      const cut = covered.some(cv => { for(let c = from; c < j; c++) if(cv[c]) return true; return false; });      /* a leave runs through this block: no merge down the rows, so the two never overlap */
+      if(!cut) merges.push([1, from + 4, R, j - 1 + 4]);
+      for(let i = 1; i <= R; i++) for(let c = from; c < j; c++) if(!covered[i - 1][c]) fills.push([i, c + 4, 'E6B8B7', '2B1912', !cut && i === 1 && c === from ? 90 : 0]);
+      from = -1;
+    }
     if(from < 0 && k) from = j;
   }
   return R ? { fills, merges } : {};
