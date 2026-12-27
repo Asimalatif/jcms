@@ -679,16 +679,17 @@ async function pick(name, on, why){
 }
 
 /* ---------- PDF / Excel ---------- */
-const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['WORKING DAYS', 'TOTAL']);
-const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] ? r.lv[j].ty : G.kind[j]) : '')), [G.days.length, r.present]));
+const DOW = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'short' });
+const HEADS = (G, xl) => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => Number(d.slice(8)) + (xl ? ' ' : '\n') + DOW(d)), [xl ? 'TOTAL (WD ' + G.days.length + ')' : 'TOTAL\nWD (' + G.days.length + ')']);
+const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] ? r.lv[j].ty : G.kind[j]) : '')), [r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
 function monthTable(doc, G, Y){
-  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 36 + 25 + 19 + 13 + 11, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
-  const cs = { 0:{ cellWidth:7 }, 1:{ halign:'left', cellWidth:36 }, 2:{ halign:'left', cellWidth:25 }, 3:{ halign:'left', cellWidth:19 } };
+  const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 33 + 28 + 21 + 15, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
+  const cs = { 0:{ cellWidth:7 }, 1:{ halign:'left', cellWidth:33, fontStyle:'bold', fontSize:4.9 }, 2:{ halign:'left', cellWidth:28, fontSize:4.4 }, 3:{ halign:'left', cellWidth:21, fontSize:4.4 } };
   for(let i = 0; i < n; i++) cs[i + 4] = { cellWidth:dayW };
-  cs[n + 4] = { cellWidth:13, fontStyle:'bold' }; cs[n + 5] = { cellWidth:11, fontStyle:'bold' };
+  cs[n + 4] = { cellWidth:15, fontStyle:'bold' };
   /* blocks of Sunday / holiday columns, filled grey (the ink saver turns any dark fill into a very light grey), label written upright once per page */
   const blk = [], rows = G.rows.length;
   G.kind.forEach((k, i) => { if(!k) return; const last = blk[blk.length - 1]; if(last && last.to === i - 1 && last.k === k) last.to = i; else blk.push({ k, from:i, to:i }); });
@@ -705,14 +706,14 @@ function monthTable(doc, G, Y){
       }
       if(day && v === 'A') out.push({ content:v, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } });
       else if(day && v === 'L') out.push({ content:'L', styles:{ fillColor:[255, 209, 220], fontStyle:'bold' } });      /* leave marked by the admin in the daily marking */
-      else out.push(day && v === 'ON DUTY' ? 'ON\nDUTY' : String(v));
+      else out.push(day && v === 'ON DUTY' ? 'ON\nDUTY' : ci >= 1 && ci <= 3 ? String(v).toUpperCase() : String(v));
     }
     return out;
   });
   const span = {};
-  JCW.table(doc, { startY:Y, head:[HEADS(G).map(x => x === 'WORKING DAYS' ? 'WORKING\nDAYS' : x)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
-    styles:{ fontSize:4.8, cellPadding:{ top:0.7, bottom:0.7, left:0.15, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
-    headStyles:{ fontSize:6, halign:'center', fontStyle:'bold', fillColor:[255, 255, 255], textColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage',
+  JCW.table(doc, { startY:Y, head:[HEADS(G)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
+    styles:{ fontSize:4.8, minCellHeight:6.2, cellPadding:{ top:0.7, bottom:0.7, left:0.3, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
+    headStyles:{ fontSize:5.6, minCellHeight:9, halign:'center', fontStyle:'bold', fillColor:[107, 52, 35], textColor:[255, 255, 255], lineColor:[107, 52, 35] }, alternateRowStyles:{ fillColor:[255, 255, 255] }, columnStyles:cs, showHead:'everyPage',
     didDrawCell:h => { const b = h.section === 'body' && at[h.column.index]; if(!b || (h.cell.raw && h.cell.raw.colSpan)) return;
       const pgn = doc.internal.getCurrentPageInfo().pageNumber, k = pgn + '|' + b.from, c = span[k] || (span[k] = { b, pg:pgn, y0:h.cell.y, y1:h.cell.y + h.cell.height, x0:Infinity, x1:0 });
       c.y0 = Math.min(c.y0, h.cell.y); c.y1 = Math.max(c.y1, h.cell.y + h.cell.height); c.x0 = Math.min(c.x0, h.cell.x); c.x1 = Math.max(c.x1, h.cell.x + h.cell.width); } });
@@ -723,7 +724,7 @@ function monthTable(doc, G, Y){
     doc.setTextColor(0, 0, 0); doc.text(c.b.k, (c.x0 + c.x1) / 2 + fs * 0.12, (c.y0 + c.y1) / 2 + doc.getTextWidth(c.b.k) / 2, { angle:90 }); });
   doc.setPage(cur);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0, 0, 0);
-  doc.text('P present · A absent · L leave marked by the admin (pink) · long leave from the Leaves tab shows its name (yellow) · LATE and ON DUTY count as present in TOTAL · WORKING DAYS = days attendance was taken, without Sundays and holidays', 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
+  doc.text('P present · A absent · L leave marked by the admin (pink) · long leave from the Leaves tab shows its name (yellow) · LATE and ON DUTY count as present in TOTAL · WD = working days of the month (days attendance was taken, without Sundays and holidays)', 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
 }
 /* Excel: Sunday / holiday blocks merged down the rows (pink, upright text), absent cells red with white text */
 function dailyFx(G){
@@ -755,7 +756,7 @@ async function exportFile(kind){
   try{
     JCW.toast('Preparing…');
     if(kind === 'xl'){
-      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g)].concat(LINES(g, true)), ...dailyFx(g) }));
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g, true)].concat(LINES(g, true)), ...dailyFx(g) }));
       sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report, ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
       const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
       if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
@@ -764,12 +765,12 @@ async function exportFile(kind){
     await JCW.libs();
     /* the daily register keeps its colours (red A, pink blocks): the ink saver decides per document, so switch it off just while this one is created */
     const KEY = 'jcw_color_pdf', was = (() => { try{ return localStorage.getItem(KEY); }catch(e){ return null; } })();
-    if(daily) try{ localStorage.setItem(KEY, '1'); }catch(e){}
+    try{ localStorage.setItem(KEY, '1'); }catch(e){}
     const doc = JCW.newDoc('landscape');
     try{ if(was === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, was); }catch(e){}
     const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
     if(daily){
-      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Jinnah College for Women · Teacher Attendance Daily Register, ' + monthName(g.month), [sub, leaveLine()].filter(Boolean).join('. '))); });
+      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Teacher Attendance Daily Register, ' + monthName(g.month), ['Jinnah College for Women', sub, g.rows.length + ' teachers', 'Working days ' + g.days.length, leaveLine()].filter(Boolean).join(' · '))); });
       JCW.finalize(doc, { noBand:true }); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'daily'), title); return;
     }
     {
@@ -778,10 +779,10 @@ async function exportFile(kind){
       doc.setFontSize(13); doc.text(periodCaps(C.months), w / 2, 23, { align:'center' });
       let Y = 27; if(sub || leaveLine()){ doc.setFont('helvetica', 'normal'); doc.setFontSize(8); const ls = doc.splitTextToSize([sub, leaveLine()].filter(Boolean).join('. '), w - 20).slice(0, 2); doc.text(ls, w / 2, 29, { align:'center' }); Y = 29 + ls.length * 3.6; }
       const hd = CHEADS(C).map(x => x.replace(' (', '\n('));
-      JCW.table(doc, { startY:Y, head:[hd], body:CLINES(C).map(r => r.map(String)), margin:{ top:12, left:8, right:8, bottom:14 }, theme:'grid',
+      JCW.table(doc, { startY:Y, head:[hd], body:CLINES(C).map(r => r.map((v, i) => i < 3 ? String(v).toUpperCase() : String(v))), margin:{ top:12, left:8, right:8, bottom:14 }, theme:'grid',
         styles:{ fontSize:n > 8 ? 8.5 : 10, cellPadding:1.4, halign:'center', valign:'middle', lineWidth:0.25, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
-        headStyles:{ fillColor:[255, 255, 255], textColor:[0, 0, 0], fontStyle:'bold', halign:'center', lineWidth:0.25, lineColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] },
-        columnStyles:{ 0:{ halign:'left', fontStyle:'bold' } }, showHead:'everyPage' });
+        headStyles:{ fillColor:[107, 52, 35], textColor:[255, 255, 255], fontStyle:'bold', halign:'center', lineWidth:0.25, lineColor:[0, 0, 0] }, alternateRowStyles:{ fillColor:[255, 255, 255] },
+        columnStyles:{ 0:{ halign:'left', fontStyle:'bold' }, 1:{ halign:'left' }, 2:{ halign:'left' } }, showHead:'everyPage' });
       JCW.finalize(doc, { noBand:true, footer:'pages' }); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'cons'), title); return;
     }
   }catch(e){ JCW.toast(e.message); }
