@@ -120,7 +120,7 @@ ul.list{list-style:none;margin:0;padding:0}
 .day.hol{background:repeating-linear-gradient(45deg,#e9dcd8,#e9dcd8 4px,#f3eae7 4px,#f3eae7 8px)}
 .calg{margin-top:8px}.calh,.calw{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:3px}.calh span{text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
 .cd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11px}.cd b{font-size:13px}.cd em{font-style:normal;font-size:9px;font-weight:700;min-height:11px}
-.cd.sun,.cd.hol{background:#e6b8b7;border-color:#d9a3a1}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mP{background:#c6efce;border-color:#9fd9ac}.cd.mP em{color:#000;font-size:17px;font-weight:800;line-height:1}.cd.mLT,.cd.mOD{background:#e3f5e7;border-color:#b9e2c3}.cd.mLT em,.cd.mOD em{color:#14683b}
+.cd.sun,.cd.hol{background:#d9d9d9;border-color:#bdbdbd}.cd.mLM{background:#ffd1dc;border-color:#f3a6b8}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mP{background:#c6efce;border-color:#9fd9ac}.cd.mP em{color:#000;font-size:17px;font-weight:800;line-height:1}.cd.mLT,.cd.mOD{background:#e3f5e7;border-color:#b9e2c3}.cd.mLT em,.cd.mOD em{color:#14683b}
 .tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -179,7 +179,7 @@ const IC = {
   down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
 };
 
-const S = { view: MINE ? 'cal' : ONLY ? 'leaves' : 'mark', ct:'', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
+const S = { view: MINE ? 'cal' : ONLY ? 'leaves' : 'mark', ct:'', oy:String(new Date().getFullYear()), offs:lsg(K('offs'), {}), offAll:lsg(K('offall'), {}), oq:'', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
   people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:lsg(K('can'), { mark:!ONLY && !MINE }), err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
 let queue = lsg(K('queue'), {});                          /* 'date|teacher' -> mark waiting to be sent */
 let nq = lsg(K('nq'), {});                                /* date -> day note waiting to be sent */
@@ -208,7 +208,8 @@ async function load(months){
   S.loading = true; status();
   try{
     await flush();
-    const r = await JCW.api({ action:MINE ? 'tat_mine' : ONLY ? 'tal_list' : 'tat_list', months }, 120000);
+    const r = await JCW.api({ action:MINE ? 'tat_mine' : ONLY ? 'tal_list' : 'tat_list', months, year:S.oy }, 120000);
+    if(MINE && r.offs){ S.offs[r.offs.year] = r.offs; lss(K('offs'), S.offs); }
     if(MINE){ r.teachers = [r.me]; r.others = []; r.can = { mark:false }; S.ct = r.me.name; }
     S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people);
     S.leaves = r.leaves || []; lss(K('leaves'), S.leaves);
@@ -295,7 +296,7 @@ function numsHtml(){
 }
 
 /* ---------- screens ---------- */
-const VIEWS = () => MINE ? [['cal','My attendance']] : S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['hol','Holidays'], ['reg','Register'], ['cal','Calendar'], ['who','Staff']] : [['leaves','Leaves'], ['hol','Holidays']];
+const VIEWS = () => MINE ? [['cal','My attendance']] : S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['hol','Holidays'], ['reg','Register'], ['cal','Calendar'], ['offs','Offs'], ['who','Staff']] : [['leaves','Leaves'], ['hol','Holidays']];
 function heroHtml(){
   const v = S.view, opts = (arr, cur, f) => arr.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(f ? f(x) : x)}</option>`).join('');
   const T = teachers(), u = k => [...new Set(T.map(p => p[k]).filter(Boolean))].sort();
@@ -321,7 +322,7 @@ function render(){
   let body;
   if(!ME) body = '<div class="note0">Sign in to the attendance app first, then come back here.</div>';
   else if(!S.people) body = `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading the teachers…' : 'Open this page once with internet, then it works offline.'}</div>`;
-  else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'hol' ? holHtml() : S.view === 'reg' ? regHtml() : S.view === 'cal' ? calHtml() : whoHtml();
+  else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'hol' ? holHtml() : S.view === 'reg' ? regHtml() : S.view === 'cal' ? calHtml() : S.view === 'offs' ? offsHtml() : whoHtml();
   $('#app').className = S.hid ? 'hidden' : '';
   $('#app').innerHTML = `<div class="stick"><header class="top"><div class="row1">
       <a class="hideBtn" href="index.html" aria-label="Home" title="Home">${IC.home}</a>
@@ -499,7 +500,7 @@ function calModel(m, name){
     if(h) c = { kind:'hol', hol:h.n };
     else if(isSun(ds)) c = { kind:'sun' };
     else if(ds > t) c = { kind:'fut' };
-    else { const mk = eff(p, ds, R); c = { kind:'day', mark:mk }; if(wd.has(ds)){ if(mk) cnt[mk]++; else cnt.none++; } }
+    else { const mk = eff(p, ds, R); c = { kind:'day', mark:mk, manual:mk === 'L' && !leaveFor(name, ds) }; if(wd.has(ds)){ if(mk) cnt[mk]++; else cnt.none++; } }
     c.d = d; c.ds = ds; cells.push(c);
   }
   while(cells.length % 7) cells.push({ kind:'blank' });
@@ -515,18 +516,21 @@ function calHtml(){
   let h = `<div class="card"><div class="muted">${MINE ? 'Tap one month, or several.' : 'Search a teacher, then tap one month, or several.'}</div><div class="crow" style="margin-top:6px">${chips}</div>${pick}
     ${S.ct ? `<div class="crow"><button class="btn primary" type="button" id="pdfc">Calendar PDF</button></div>` : ''}
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>`;
+  if(MINE) h = `<div class="card"><div class="muted">Year</div><div style="margin-top:4px">${offsChips()}</div></div>` + offsCard(S.offs[S.oy]) + h;
   if(!S.ct) return h + '<div class="note0">Search a teacher above to see her calendar.</div>';
+  const oa = !MINE && S.offAll[S.oy], orow = oa && oa.rows.find(r => norm(r.name) === norm(S.ct));
+  if(orow) h += offsCard(Object.assign({ year:oa.year, allowed:oa.allowed }, orow));
   h += `<div class="card"><b>${esc(S.ct)}</b><div class="muted">${esc(who ? [who.desig, who.dept].filter(Boolean).join(' · ') : '')}</div></div>`;
   months.forEach(m => {
     const M = calModel(m, S.ct);
     h += `<div class="card"><b>${esc(monthName(m))}</b><div class="calg"><div class="calh">${CALMON.map(x => `<span>${x}</span>`).join('')}</div>${M.weeks.map(w => `<div class="calw">${w.map(c => {
       if(c.kind === 'blank') return '<i></i>';
       const lab = c.kind === 'sun' ? 'SUN' : c.kind === 'hol' ? 'HOL' : c.kind === 'day' ? (DLABEL[c.mark] || '') : '';
-      const cls = c.kind === 'day' ? (c.mark ? 'm' + c.mark : '') : c.kind;
+      const cls = c.kind === 'day' ? (c.manual ? 'mLM' : c.mark ? 'm' + c.mark : '') : c.kind;
       return `<span class="cd ${cls}" ${c.hol ? `title="${esc(c.hol)}"` : ''}><b>${c.d}</b><em>${lab === 'ON DUTY' ? 'DUTY' : lab}</em></span>`; }).join('')}</div>`).join('')}</div>
       <div class="muted" style="margin-top:6px">${esc(calLine(M))}</div>${M.hols.length ? `<div class="muted">Holidays: ${esc(M.hols.map(x => x.n).join(', '))}</div>` : ''}</div>`;
   });
-  return h + `<div class="muted" style="margin:4px 4px 12px">P present · A absent (red) · LATE and DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked yet. Green = present.</div>`;
+  return h + `<div class="muted" style="margin:4px 4px 12px">P present · A absent (red) · Green = present (LATE and DUTY count as present) · red A = absent · pink LEAVE = leave marked by the admin (counts in the 12 offs) · yellow LEAVE = leave entered by the leave in-charge · HOL holiday · SUN Sunday · blank = not marked yet.</div>`;
 }
 async function exportCal(){
   const months = S.months.slice().sort();
@@ -549,9 +553,9 @@ async function exportCal(){
       const body = M.weeks.map(w => w.map(c => {
         if(c.kind === 'blank') return '';
         const lab = c.kind === 'sun' ? 'SUN' : c.kind === 'hol' ? 'HOL' : c.kind === 'day' ? (DLABEL[c.mark] || '') : '', txt = c.d + '\n' + lab;
-        if(c.kind === 'sun' || c.kind === 'hol') return { content:txt, styles:{ fillColor:[230, 184, 183] } };
+        if(c.kind === 'sun' || c.kind === 'hol') return { content:txt, styles:{ fillColor:[217, 217, 217] } };
         if(c.mark === 'A') return { content:txt, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } };
-        if(c.mark === 'L') return { content:txt, styles:{ fillColor:[255, 242, 204] } };
+        if(c.mark === 'L') return { content:txt, styles:{ fillColor:c.manual ? [255, 209, 220] : [255, 242, 204] } };
         if(c.mark === 'P') return { content:c.d + '\n ', styles:{ fillColor:[198, 239, 206], P:1 } };
         if(c.mark === 'LT' || c.mark === 'OD') return { content:txt, styles:{ fillColor:[227, 245, 231] } };
         return txt;
@@ -566,9 +570,49 @@ async function exportCal(){
       Y = y + 8;
     });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(0, 0, 0);
-    doc.text('P present · A absent · LATE and ON DUTY count as present · LEAVE · HOL holiday · SUN Sunday · blank = not marked', 14, Y);
+    doc.text('P present · A absent · LATE and ON DUTY count as present · pink LEAVE = marked by the admin (counts in the 12 offs) · yellow LEAVE = entered leave · HOL holiday · SUN Sunday · blank = not marked', 14, Y);
     JCW.finalize(doc, { noBand:true });
     JCW.offer(doc.output('blob'), 'Teacher Attendance Calendar ' + S.ct.replace(/[^A-Za-z0-9 ]+/g, '') + ' ' + period(months) + ' as on ' + today() + '.pdf', title);
+  }catch(e){ JCW.toast(e.message); }
+}
+
+/* offs: days off (Absent, or Leave marked by the admin) against the 12 allowed in a year */
+const offsBar = o => `<div class="bar3" style="margin:8px 0 4px"><i class="${o.used >= o.allowed ? 'a' : 'p'}" style="width:${Math.min(100, 100 * o.used / Math.max(1, o.allowed))}%"></i></div>`;
+function offsCard(o){
+  if(!o) return `<div class="card"><b>Offs ${esc(S.oy)}</b><div class="muted">${navigator.onLine ? 'Loading…' : 'Connect to the internet once to load this.'}</div></div>`;
+  const dl = o.dates.map(x => fmtD(x.d) + ' (' + (x.m === 'A' ? 'Absent' : 'Leave') + ')');
+  return `<div class="card"><b>Offs in ${esc(o.year)}</b>
+    <div class="crow" style="margin-top:6px;gap:8px"><div style="flex:1;text-align:center"><div class="muted">Allowed</div><b style="font-size:22px">${o.allowed}</b></div><div style="flex:1;text-align:center"><div class="muted">Availed</div><b style="font-size:22px;color:${o.used >= o.allowed ? '#c00' : 'inherit'}">${o.used}</b></div><div style="flex:1;text-align:center"><div class="muted">Left</div><b style="font-size:22px">${o.left}</b></div></div>
+    ${offsBar(o)}${o.used > o.allowed ? `<div class="sline note" style="margin:6px 0;background:#ffd1dc;color:#7a0020"><b>Limit crossed:</b> ${o.used - o.allowed} off(s) more than the ${o.allowed} allowed.</div>` : o.used === o.allowed ? `<div class="sline note" style="margin:6px 0;background:#ffd1dc;color:#7a0020"><b>Limit reached.</b> No offs left this year.</div>` : o.left <= 3 ? `<div class="sline note" style="margin:6px 0;background:#fff2cc">Only ${o.left} off(s) left this year.</div>` : ''}
+    <div class="muted">An off = a day marked Absent, or Leave marked by the admin. Medical, maternity and other leaves entered by the leave in-charge, Sundays and holidays are not counted.</div>
+    ${dl.length ? `<details style="margin-top:6px"><summary class="muted">Dates (${dl.length})</summary><div class="muted" style="margin-top:4px">${dl.map(esc).join('<br>')}</div></details>` : ''}</div>`;
+}
+function offsYears(){ const y = new Date().getFullYear(); return [y, y - 1]; }
+const offsChips = () => `<div class="crow">${offsYears().map(y => `<button type="button" class="chip big ${S.oy === String(y) ? 'on' : ''}" data-oy="${y}">${y}</button>`).join('')}</div>`;
+async function loadOffs(){
+  render();
+  if(!navigator.onLine) return;
+  try{ const r = await JCW.api({ action:'tat_offs', year:S.oy }, 120000); S.offAll[r.year] = r; lss(K('offall'), S.offAll); }catch(e){ S.err = e.message; }
+  render();
+}
+function offsHtml(){
+  const o = S.offAll[S.oy], q = norm(S.oq);
+  let h = `<div class="card"><div class="muted">Offs of each teacher in the year (allowed ${o ? o.allowed : 12}).</div><div style="margin-top:6px">${offsChips()}</div>
+    <input id="oq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher" value="${esc(S.oq)}">
+    ${o ? '<div class="crow"><button class="btn primary" type="button" id="pdfo">Offs PDF</button></div>' : ''}</div>`;
+  if(!o) return h + `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading…' : 'Connect to the internet once to load this.'}</div>`;
+  const rows = o.rows.filter(r => !q || norm(r.name + ' ' + r.dept).includes(q));
+  return h + `<div class="card tbl"><table class="rep"><thead><tr><th>#</th><th>Teacher</th><th>Department</th><th>Availed</th><th>Left</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${esc(r.dept)}</td><td><b style="color:${r.used > o.allowed ? '#c00' : r.used === o.allowed ? '#b36b00' : 'inherit'}">${r.used}</b></td><td>${r.left}</td></tr>`).join('')}</tbody></table></div>
+    <div class="muted" style="margin:4px 4px 12px">Absent days and days marked Leave by the admin. Entered leaves (medical, maternity …), Sundays and holidays are not counted. Only teachers in "Who is counted" are listed.</div>`;
+}
+async function exportOffs(){
+  const o = S.offAll[S.oy]; if(!o) return;
+  try{
+    await JCW.libs(); const doc = JCW.newDoc('portrait'), q = norm(S.oq), rows = o.rows.filter(r => !q || norm(r.name + ' ' + r.dept).includes(q));
+    const Y = JCW.heading(doc, JCW.TOP, 'Teacher Offs ' + o.year, 'Allowed ' + o.allowed + ' in the year: days marked Absent, or Leave marked by the admin. Entered leaves, Sundays and holidays are not counted.');
+    JCW.table(doc, { startY:Y, head:[['#', 'Teacher', 'Department', 'Availed', 'Left', 'Dates']], body:rows.map((r, i) => [i + 1, r.name, r.dept, r.used, r.left, r.dates.map(x => fmtDM(x.d).replace(/ (\w{3})\w*$/, ' $1') + (x.m === 'L' ? ' L' : '')).join(', ')]),
+      styles:{ fontSize:8, cellPadding:1.4 }, columnStyles:{ 0:{ cellWidth:8 }, 3:{ halign:'center', cellWidth:16 }, 4:{ halign:'center', cellWidth:12 }, 5:{ cellWidth:60 } } });
+    JCW.finalize(doc); JCW.offer(doc.output('blob'), 'Teacher Offs ' + o.year + ' as on ' + today() + '.pdf', 'Teacher offs ' + o.year);
   }catch(e){ JCW.toast(e.message); }
 }
 
@@ -723,7 +767,8 @@ async function exportFile(kind){
 /* ---------- events ---------- */
 function setView(v){
   S.view = v; S.q = ''; S.f = 'all';
-  if(v === 'reg' || v === 'cal') load(S.months); else render();
+  if(v === 'reg' || v === 'cal') load(S.months); else if(v === 'offs') loadOffs(); else render();
+  if(v === 'cal' && !MINE) loadOffs();
 }
 function setDay(d){
   if(!d || d > today()) return;
@@ -793,7 +838,9 @@ function wire(){
     S.months = sel ? S.months.filter(x => x !== m) : S.months.concat(m); load(S.months);
   });
   on('rq', 'onchange', e => { S.q = e.target.value; render(); });
-  on('pdfc', 'onclick', exportCal);
+  on('pdfc', 'onclick', exportCal); on('pdfo', 'onclick', exportOffs);
+  on('oq', 'oninput', e => { S.oq = e.target.value; const d = document.createElement('div'); d.innerHTML = offsHtml(); $('#body').innerHTML = d.innerHTML; wire(); const i = $('#oq'); i.focus(); i.setSelectionRange(99, 99); });
+  document.querySelectorAll('[data-oy]').forEach(b => b.onclick = () => { S.oy = b.dataset.oy; if(MINE) load(S.months); else loadOffs(); });
   on('ctq', 'onchange', e => { const v = norm(e.target.value), T = teachers(), hit = T.find(p => norm(p.name) === v) || (T.filter(p => norm(p.name).includes(v)).length === 1 ? T.filter(p => norm(p.name).includes(v))[0] : null); if(hit){ S.ct = hit.name; render(); } else if(!v){ S.ct = ''; render(); } else JCW.toast('Choose the name from the list.'); });
   on('pdf', 'onclick', () => exportFile('pdf')); on('pdfd', 'onclick', () => exportFile('daily')); on('xl', 'onclick', () => exportFile('xl'));
   on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
