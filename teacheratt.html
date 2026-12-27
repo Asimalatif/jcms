@@ -625,8 +625,9 @@ function register(month){
   for(let d = 1; d <= last; d++){ const ds = month + '-' + String(d).padStart(2, '0'); if(ds <= today()) cal.push(ds); }
   const rows = L.map(p => {
     const ms = days.map(d => eff(p, d, R));
-    const cells = cal.map(d => isSun(d) || holFor(d) ? '' : DLABEL[eff(p, d, R)] || '');
-    return { p, cells, present:ms.filter(m => PRESENT[m]).length };
+    const lv = cal.map(d => leaveFor(p.name, d) || null);
+    const cells = cal.map((d, i) => { if(isSun(d) || holFor(d) || lv[i]) return ''; const m = eff(p, d, R); return m === 'L' ? 'L' : DLABEL[m] || ''; });
+    return { p, cells, lv, present:ms.filter(m => PRESENT[m]).length };
   });
   /* Sundays and holidays: one block per run (a vacation swallows the Sundays inside it) */
   const kind = cal.map(d => { const h = holFor(d); return h ? h.n.toUpperCase() : isSun(d) ? 'SUNDAY' : ''; });
@@ -679,7 +680,7 @@ async function pick(name, on, why){
 
 /* ---------- PDF / Excel ---------- */
 const HEADS = G => ['SNO', 'Teacher', 'Designation', 'Department'].concat(G.cal.map(d => String(Number(d.slice(8)))), ['WORKING DAYS', 'TOTAL']);
-const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? G.kind[j] : '')), [G.days.length, r.present]));
+const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] && !G.kind[j] ? r.lv[j].ty : G.kind[j]) : '')), [G.days.length, r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
 const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
@@ -692,12 +693,22 @@ function monthTable(doc, G, Y){
   const blk = [], rows = G.rows.length;
   G.kind.forEach((k, i) => { if(!k) return; const last = blk[blk.length - 1]; if(last && last.to === i - 1 && last.k === k) last.to = i; else blk.push({ k, from:i, to:i }); });
   const at = {}; blk.forEach(b => { for(let i = b.from; i <= b.to; i++) at[i + 4] = b; });
-  const body = LINES(G).map((r, ri) => r.map((v, ci) => {
-    const b = at[ci];
-    if(b) return { content:'', styles:{ fillColor:[230, 184, 183], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } };
-    if(ci > 3 && ci <= n + 3 && v === 'A') return { content:v, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } };
-    return ci > 3 && ci <= n + 3 && v === 'ON DUTY' ? 'ON\nDUTY' : String(v);
-  }));
+  const body = LINES(G).map((r, ri) => {
+    const out = [], lvRow = G.rows[ri].lv;
+    for(let ci = 0; ci < r.length; ci++){
+      const v = r[ci], b = at[ci], day = ci > 3 && ci <= n + 3;
+      if(b){ out.push({ content:'', styles:{ fillColor:[230, 184, 183], lineWidth:{ top:ri === 0 ? 0.15 : 0, bottom:ri === rows - 1 ? 0.15 : 0, left:ci - 4 === b.from ? 0.15 : 0, right:ci - 4 === b.to ? 0.15 : 0 } } }); continue; }
+      const lv = day && lvRow[ci - 4];
+      if(lv){                                   /* a leave from the Leaves tab: its full name, merged across its dates (broken only by Sunday / holiday blocks) */
+        let e = ci; while(e + 1 <= n + 3 && !at[e + 1] && lvRow[e - 3] && lvRow[e - 3].id === lv.id) e++;
+        const span = e - ci + 1; out.push({ content:span > 1 ? lv.ty.toUpperCase() : 'LEAVE', colSpan:span, styles:{ fillColor:[255, 242, 204], fontStyle:'bold' } }); ci = e; continue;
+      }
+      if(day && v === 'A') out.push({ content:v, styles:{ fillColor:[255, 0, 0], textColor:[255, 255, 255], fontStyle:'bold' } });
+      else if(day && v === 'L') out.push({ content:'L', styles:{ fillColor:[255, 209, 220], fontStyle:'bold' } });      /* leave marked by the admin in the daily marking */
+      else out.push(day && v === 'ON DUTY' ? 'ON\nDUTY' : String(v));
+    }
+    return out;
+  });
   const span = {};
   JCW.table(doc, { startY:Y, head:[HEADS(G).map(x => x === 'WORKING DAYS' ? 'WORKING\nDAYS' : x)], body, margin:{ top:JCW.TOP, left:8, right:8, bottom:18 }, theme:'grid',
     styles:{ fontSize:4.8, cellPadding:{ top:0.7, bottom:0.7, left:0.15, right:0.15 }, halign:'center', valign:'middle', lineWidth:0.15, lineColor:[0, 0, 0], textColor:[0, 0, 0], fillColor:[255, 255, 255] },
@@ -712,12 +723,16 @@ function monthTable(doc, G, Y){
     doc.setTextColor(0, 0, 0); doc.text(c.b.k, (c.x0 + c.x1) / 2 + fs * 0.12, (c.y0 + c.y1) / 2 + doc.getTextWidth(c.b.k) / 2, { angle:90 }); });
   doc.setPage(cur);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0, 0, 0);
-  doc.text('P present · A absent · LEAVE on leave · LATE and ON DUTY count as present in TOTAL · WORKING DAYS = days attendance was taken, without Sundays and holidays', 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
+  doc.text('P present · A absent · L leave marked by the admin (pink) · long leave from the Leaves tab shows its name (yellow) · LATE and ON DUTY count as present in TOTAL · WORKING DAYS = days attendance was taken, without Sundays and holidays', 8, (doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 5);
 }
 /* Excel: Sunday / holiday blocks merged down the rows (pink, upright text), absent cells red with white text */
 function dailyFx(G){
   const R = G.rows.length, fills = [], merges = [];
-  G.rows.forEach((r, i) => r.cells.forEach((c, j) => { if(c === 'A') fills.push([i + 1, j + 4, 'FF0000', 'FFFFFF']); }));
+  G.rows.forEach((r, i) => {
+    r.cells.forEach((c, j) => { if(c === 'A') fills.push([i + 1, j + 4, 'FF0000', 'FFFFFF']); else if(c === 'L') fills.push([i + 1, j + 4, 'FFD1DC', '2B1912']); });
+    for(let j = 0; j < r.lv.length; j++){ const lv = r.lv[j]; if(!lv || G.kind[j]) continue; let e = j; while(e + 1 < r.lv.length && !G.kind[e + 1] && r.lv[e + 1] && r.lv[e + 1].id === lv.id) e++;
+      if(e > j) merges.push([i + 1, j + 4, i + 1, e + 4]); for(let c = j; c <= e; c++) fills.push([i + 1, c + 4, 'FFF2CC', '2B1912']); j = e; }
+  });
   let from = -1;
   for(let j = 0; j <= G.kind.length; j++){
     const k = G.kind[j] || '', prev = from >= 0 ? G.kind[from] : '';
