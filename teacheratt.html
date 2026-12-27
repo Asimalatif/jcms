@@ -121,6 +121,7 @@ ul.list{list-style:none;margin:0;padding:0}
 .calg{margin-top:8px}.calh,.calw{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:3px}.calh span{text-align:center;font-size:11px;font-weight:800;color:var(--muted)}
 .cd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11px}.cd b{font-size:13px}.cd em{font-style:normal;font-size:9px;font-weight:700;min-height:11px}
 .cd.sun,.cd.hol{background:#d9d9d9;border-color:#bdbdbd}.cd.mLM{background:#ffd1dc;border-color:#f3a6b8}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mP{background:#c6efce;border-color:#9fd9ac}.cd.mP em{color:#000;font-size:17px;font-weight:800;line-height:1}.cd.mLT,.cd.mOD{background:#e3f5e7;border-color:#b9e2c3}.cd.mLT em,.cd.mOD em{color:#14683b}
+.tabs2{overflow-x:auto;scrollbar-width:none}.tabs2::-webkit-scrollbar{display:none}.tabs2 button{flex:0 0 auto;padding-left:11px;padding-right:11px}
 .tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -662,7 +663,9 @@ function whoHtml(){
   return `<div class="card"><input id="wq" class="sq" type="search" placeholder="Search name" value="${esc(S.wq)}"><div class="muted">${navigator.onLine ? 'Tick to count, untick to leave out. Saved at once; marks already given are kept. For a leave with dates use the Leaves screen instead.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
     + box('Counted', 'Shown for marking and in the register.', S.people.teachers, true)
     + (left.length ? box('Teaching staff left out', 'Tick again when she is back.', left, false) : '')
-    + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false) + '</div>';
+    + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false)
+    + `<div class="card"><b>Test data (2026)</b><div class="muted">For checking the system before it starts. Fills every counted teacher with sample attendance for every working day of 2026 so far (about 90% present, some late, on duty, absent or leave; a few teachers cross the 12 offs). Days she already has a real mark are left alone. Sundays and holidays are skipped: enter the vacations in Holidays first. Every sample mark says "DEMO SAMPLE" and "Marked by demo", and Remove takes away exactly those.</div>
+      <div class="crow" style="margin-top:8px"><button class="btn primary" type="button" id="demoFill">Fill 2026 with sample attendance</button><button class="btn" type="button" id="demoClear">Remove sample attendance</button></div></div></div>`;
 }
 async function pick(name, on, why){
   S.busy = true; render();
@@ -798,7 +801,21 @@ function wireList(){
     refreshMark(); later(); JCW.toast(L.length + ' teacher(s) marked ' + NAMES[v] + '.');
   });
 }
+async function demoRun(mode){
+  if(!navigator.onLine) return JCW.toast('This needs internet.');
+  const fill = mode === 'fill';
+  if(!confirm(fill ? 'Fill 2026 with SAMPLE attendance for all counted teachers?\nReal marks are not changed. You can remove the sample marks afterwards.' : 'Remove all SAMPLE attendance of 2026?\nReal marks are not touched.')) return;
+  const b = $(fill ? '#demoFill' : '#demoClear'); b.disabled = true; JCW.toast(fill ? 'Filling… this can take a minute.' : 'Removing…');
+  try{
+    const r = await JCW.api({ action:'tat_demo', mode, year:'2026' }, 300000);
+    Object.keys(localStorage).filter(k => k.startsWith('csa2_' + K('m_')) || k.startsWith('csa2_' + K('offs')) || k.startsWith('csa2_' + K('offall'))).forEach(k => localStorage.removeItem(k));
+    S.offAll = {}; S.offs = {};
+    JCW.toast(fill ? 'Done: ' + r.added + ' sample marks for ' + r.teachers + ' teachers.' : 'Removed ' + r.removed + ' sample marks.');
+    load(S.months);
+  }catch(e){ JCW.toast(e.message); b.disabled = false; }
+}
 function wireWho(){
+  const df = $('#demoFill'), dc = $('#demoClear'); if(df) df.onclick = () => demoRun('fill'); if(dc) dc.onclick = () => demoRun('clear');
   document.querySelectorAll('[data-who]').forEach(c => c.onchange = () => {
     if(c.checked){ pick(c.dataset.who, true, ''); return; }
     const why = prompt('Why is ' + c.dataset.who + ' not counted?', 'Medical leave');
