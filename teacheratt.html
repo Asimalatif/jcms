@@ -64,7 +64,9 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 .day.sun span{color:#FF9C93}.day.today{border:1.5px solid #E7B7AE}
 .day.sel{background:#fff;border-color:#fff;box-shadow:0 0 0 3px rgba(231,183,174,.6)}.day.sel span,.day.sel b{color:#2B1912}
 .day.has::after,.day.miss::after{content:"";position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:#5FD3A2}
-.day.miss::after{background:#FFA94D}.day:disabled{opacity:.3}
+.day.miss::after{background:#FFA94D}.day:disabled,.day.closed{opacity:.3}
+.yr{display:flex;align-items:center;gap:6px;margin-top:6px}.yr b{min-width:42px;text-align:center}.yr .sp{flex:1}
+.acw{position:relative}.ac{position:absolute;left:0;right:0;top:100%;margin-top:-4px;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);overflow:hidden}.ac[hidden]{display:none}.ac button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:9px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:15px}.ac button:last-child{border:0}.ac small{color:var(--muted,#777);font-size:12px}
 .day.hasnote::before{content:"";position:absolute;top:4px;right:5px;width:7px;height:7px;border-radius:50%;background:#FFD166}
 .prow{display:flex;align-items:center;gap:10px;margin-top:8px}
 .bar3{display:flex;height:6px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.16);flex:1;min-width:40px}
@@ -259,12 +261,14 @@ function status(){
 }
 
 /* ---------- helpers for the screens ---------- */
-const teachers = () => (S.people && S.people.teachers) || [];
-function filtered(){
+const teachers = () => ((S.people && S.people.teachers) || []).filter(p => !p.gone);
+const allTeachers = () => (S.people && S.people.teachers) || [];          /* with staff who have left but have records in the loaded months */
+const stype = p => /visit/i.test(p.status || '') ? 'Visiting' : 'Permanent';
+function filtered(withGone){
   const q = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-  return teachers().filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status) && q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w)));
+  return (withGone ? allTeachers() : teachers()).filter(p => (!S.dept || p.dept === S.dept) && (!S.status || stype(p) === S.status) && q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w)));
 }
-const base = () => teachers().filter(p => (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
+const base = () => teachers().filter(p => (!S.dept || p.dept === S.dept) && (!S.status || stype(p) === S.status));
 function tally(){
   const R = recordsOf(S.month), c = { P:0, A:0, L:0, left:0 };
   base().forEach(p => { const m = eff(p, S.day, R); if(PRESENT[m]) c.P++; else if(m === 'A') c.A++; else if(m === 'L') c.L++; else c.left++; });
@@ -275,6 +279,39 @@ function monthList(){
   for(let i = 11; i >= 0; i--) out.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7));
   return out;
 }
+/* month picker: a year (‹ 2026 ›), its 12 month chips, and All months / This month. One month, several, or the whole year. */
+const yearOf = () => S.year || (S.months[0] || today().slice(0, 7)).slice(0, 4);
+function yearMonths(){ const y = yearOf(), cur = today().slice(0, 7); return Array.from({ length:12 }, (_, i) => y + '-' + String(i + 1).padStart(2, '0')).filter(m => m <= cur); }
+function monthPick(){
+  const y = yearOf(), ms = yearMonths(), cur = today().slice(0, 7), all = ms.length && ms.every(m => S.months.includes(m));
+  const chips = Array.from({ length:12 }, (_, i) => { const m = y + '-' + String(i + 1).padStart(2, '0'), fut = m > cur;
+    return `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}" ${fut ? 'disabled' : ''}>${shortMonth(m)}</button>`; }).join('');
+  return `<div class="yr"><button type="button" class="chip" data-yr="-1" aria-label="Previous year">‹</button><b>${y}</b><button type="button" class="chip" data-yr="1" aria-label="Next year" ${Number(y) >= Number(cur.slice(0, 4)) ? 'disabled' : ''}>›</button>
+    <span class="sp"></span><button type="button" class="chip ${all ? 'on' : ''}" id="monAll">All months</button><button type="button" class="chip" id="monNow">This month</button></div>
+    <div class="crow" style="margin-top:6px">${chips}</div><div class="muted" style="margin-top:4px">${S.months.length} month(s) chosen: ${esc(period(S.months.slice().sort()))}</div>`;
+}
+/* staff type: all, permanent or visiting. The reports, the file names and the titles follow it. */
+function typeChips(){
+  return `<div class="crow" style="margin-top:8px" role="group" aria-label="Staff type">${[['', 'All staff'], ['Permanent', 'Permanent'], ['Visiting', 'Visiting']].map(t => `<button type="button" class="chip big ${S.status === t[0] ? 'on' : ''}" data-stype="${t[0]}" aria-pressed="${S.status === t[0]}">${t[1]}</button>`).join('')}</div>`;
+}
+/* live name search: a list of matching names under the box, updated with every letter */
+function acMatches(q){
+  const w = norm(q).split(' ').filter(Boolean); if(!w.length) return [];
+  return allTeachers().concat((S.people && S.people.others) || []).filter(p => (!S.status || stype(p) === S.status) && w.every(x => norm(p.name + ' ' + p.dept).includes(x))).slice(0, 8);
+}
+function acBox(id){ return `<div class="ac" id="${id}" hidden></div>`; }
+function acWire(inp, box, pick, enter){
+  const i = $('#' + inp), b = $('#' + box); if(!i || !b) return;
+  const show = () => { const m = acMatches(i.value); b.hidden = !m.length || !i.value.trim();
+    b.innerHTML = m.map(p => `<button type="button" data-ac="${esc(p.name)}"><b>${esc(p.name)}</b><small>${esc([p.dept, stype(p)].filter(Boolean).join(' · '))}</small></button>`).join(''); };
+  i.oninput = show; i.onfocus = show;
+  i.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); const m = acMatches(i.value); if(m.length === 1) pick(m[0].name); else if(enter) enter(i.value); b.hidden = true; } else if(e.key === 'Escape') b.hidden = true; };
+  b.onmousedown = e => e.preventDefault();
+  b.onclick = e => { const x = e.target.closest('[data-ac]'); if(x){ b.hidden = true; pick(x.dataset.ac); } };
+  i.onblur = () => setTimeout(() => { b.hidden = true; }, 150);
+}
+/* why a day is closed for marking: Sunday or the holiday's name */
+const closedWhy = d => { const h = holFor(d); return h ? h.n : isSun(d) ? 'Sunday' : ''; };
 function stripHtml(){
   const [y, mo] = S.month.split('-').map(Number), n = new Date(y, mo, 0).getDate(), R = recordsOf(S.month), tdy = today();
   const had = new Set(Object.values(R).filter(r => r.m).map(r => r.d)), first = [...had].sort()[0] || '';
@@ -282,7 +319,8 @@ function stripHtml(){
   for(let d = 1; d <= n; d++){
     const ds = S.month + '-' + String(d).padStart(2, '0'), wd = new Date(y, mo - 1, d).getDay(), hl = holFor(ds), off = wd === 0 || ds > tdy || !!hl;
     const cls = [ds === S.day ? 'sel' : '', ds === tdy ? 'today' : '', wd === 0 ? 'sun' : '', hl ? 'hol' : '', had.has(ds) ? 'has' : (first && ds > first && ds <= tdy && wd !== 0 && !hl ? 'miss' : ''), noteFor(ds) ? 'hasnote' : ''].filter(Boolean).join(' ');
-    h += `<button class="day ${cls}" data-day="${ds}" ${off ? 'disabled' : ''} aria-label="${nice(ds)}${wd === 0 ? ', Sunday' : ''}${hl ? ', ' + esc(hl.n) : ''}" ${hl ? `title="${esc(hl.n)}"` : ''} ${ds === S.day ? 'aria-current="date"' : ''}><span>${WD[wd]}</span><b>${d}</b></button>`;
+    const why = ds > tdy ? '' : closedWhy(ds);
+    h += `<button class="day ${cls} ${off ? 'closed' : ''}" data-day="${ds}" ${why ? `data-why="${esc(why)}"` : ''} ${off && !why ? 'disabled' : ''} aria-label="${nice(ds)}${wd === 0 ? ', Sunday' : ''}${hl ? ', ' + esc(hl.n) : ''}" ${hl ? `title="${esc(hl.n)}"` : ''} ${ds === S.day ? 'aria-current="date"' : ''}><span>${WD[wd]}</span><b>${d}</b></button>`;
   }
   return h;
 }
@@ -303,7 +341,7 @@ function heroHtml(){
   const T = teachers(), u = k => [...new Set(T.map(p => p[k]).filter(Boolean))].sort();
   const sel = (id, all, list, cur) => `<select id="${id}" aria-label="${all}"><option value="">${all}</option>${opts(list, cur)}</select>`;
   const showPick = (v === 'mark' || v === 'reg') && S.people;
-  const picks = showPick ? `<div class="pk">${sel('selDept', 'All departments', u('dept'), S.dept)}${sel('selSt', 'All staff', u('status'), S.status)}${v === 'mark' ? `<select id="selMon" aria-label="Month">${opts(monthList(), S.month, shortMonth)}</select>` : '<span></span>'}</div>` : '';
+  const picks = showPick ? `<div class="pk">${sel('selDept', 'All departments', u('dept'), S.dept)}${sel('selSt', 'All staff', ['Permanent', 'Visiting'], S.status)}${v === 'mark' ? `<select id="selMon" aria-label="Month">${opts(monthList(), S.month, shortMonth)}</select>` : '<span></span>'}</div>` : '';
   const tabs = VIEWS().length > 1 ? `<div class="tabs2" role="group">${VIEWS().map(t => `<button data-view="${t[0]}" class="${v === t[0] ? 'on' : ''}">${t[1]}</button>`).join('')}</div>` : '';
   let mark = '';
   if(v === 'mark' && S.people){
@@ -425,6 +463,7 @@ function holHtml(){
   return `<div class="card"><div class="crow"><button class="btn primary" id="holAdd" style="flex:1">+ Add holiday or vacation</button></div>
     <div class="crow" style="margin-top:8px"><button class="btn" id="holSeed">Add Pakistan public holidays</button></div>
     <div class="muted" style="margin-top:8px">Public holidays, winter and summer vacations. These dates are greyed out in the date row, nobody can be marked, and they are not counted as working days.${navigator.onLine ? '' : ' Adding or changing needs internet.'}</div></div>
+    <div class="card lv gone"><b>Sunday</b><div>Every Sunday · weekly off</div><div class="muted">Closed for marking and not counted as a working day. Nothing to add.</div></div>
     ${L.map(h => { const st = h.to < t ? 'gone' : h.f <= t ? 'now' : 'soon'; return `<div class="card lv ${st}"><b>${esc(h.n)}</b>
       <div>${h.y ? esc(fmtDM(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtDM(h.to)) : '') + ' <b>every year</b>' : esc(fmtD(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtD(h.to)) : '')} · ${workDays(h.f, h.to)} day(s) without Sundays</div>
       <div class="muted">${st === 'now' ? '<b>On now</b>' : st === 'soon' ? 'Not started' : 'Ended'}${h.by ? ' · entered by ' + esc(h.by) : ''}</div>
@@ -511,10 +550,9 @@ function calModel(m, name){
 const calLine = M => 'Working days ' + M.wd + ' · Present ' + M.present + (M.cnt.LT || M.cnt.OD ? ' (Late ' + M.cnt.LT + ', On duty ' + M.cnt.OD + ')' : '') + ' · Absent ' + M.cnt.A + ' · Leave ' + M.cnt.L + (M.cnt.none ? ' · Not marked ' + M.cnt.none : '');
 function calHtml(){
   const months = S.months.slice().sort(), missing = months.filter(m => !have(m));
-  const chips = monthList().map(m => `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
-  const T = teachers(), pick = MINE ? '' : `<input id="ctq" class="sq" style="margin-top:8px" list="ctl" type="search" placeholder="Search teacher, then choose the name" value="${esc(S.ct)}" autocomplete="off"><datalist id="ctl">${T.map(p => `<option value="${esc(p.name)}">${esc(p.dept)}</option>`).join('')}</datalist>`;
+    const T = allTeachers(), pick = MINE ? '' : `<div class="muted" style="margin-top:8px">Staff</div>${typeChips()}<div class="acw"><input id="ctq" class="sq" style="margin-top:8px" type="search" placeholder="Type a name, e.g. asima" value="${esc(S.ct)}" autocomplete="off">${acBox('ctac')}</div>`;
   const who = S.ct ? T.concat((S.people && S.people.others) || []).find(p => norm(p.name) === norm(S.ct)) : null;
-  let h = `<div class="card"><div class="muted">${MINE ? 'Tap one month, or several.' : 'Search a teacher, then tap one month, or several.'}</div><div class="crow" style="margin-top:6px">${chips}</div>${pick}
+  let h = `<div class="card"><div class="muted">${MINE ? 'Tap one month, several, or All months.' : 'Type a teacher\'s name, then tap one month, several, or All months.'}</div>${monthPick()}${pick}
     ${S.ct ? `<div class="crow"><button class="btn primary" type="button" id="pdfc">Calendar PDF</button></div>` : ''}
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>`;
   if(MINE) h = `<div class="card"><div class="muted">Year</div><div style="margin-top:4px">${offsChips()}</div></div>` + offsCard(S.offs[S.oy]) + h;
@@ -543,7 +581,7 @@ async function exportCal(){
     try{ localStorage.setItem(KEY, '1'); }catch(e){}                              /* the ink saver decides per document: this one keeps the red A */
     const doc = JCW.newDoc('portrait');
     try{ if(was === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, was); }catch(e){}
-    const who = (teachers().concat((S.people && S.people.others) || [])).find(p => norm(p.name) === norm(S.ct)) || { name:S.ct };
+    const who = (allTeachers().concat((S.people && S.people.others) || [])).find(p => norm(p.name) === norm(S.ct)) || { name:S.ct };
     const title = 'Teacher Attendance Calendar, ' + period(months);
     let Y = JCW.heading(doc, 6, title, 'Jinnah College for Women · ' + S.ct + (who.desig || who.dept ? ' · ' + [who.desig, who.dept].filter(Boolean).join(' · ') : ''));
     const ph = doc.internal.pageSize.getHeight();
@@ -581,6 +619,7 @@ async function exportCal(){
 const offsBar = o => `<div class="bar3" style="margin:8px 0 4px"><i class="${o.used >= o.allowed ? 'a' : 'p'}" style="width:${Math.min(100, 100 * o.used / Math.max(1, o.allowed))}%"></i></div>`;
 function offsCard(o){
   if(!o) return `<div class="card"><b>Offs ${esc(S.oy)}</b><div class="muted">${navigator.onLine ? 'Loading…' : 'Connect to the internet once to load this.'}</div></div>`;
+  if(o.none) return `<div class="card"><b>Offs in ${esc(o.year)}</b><div class="muted">The 12 casual leaves are for permanent faculty only. They do not apply to visiting faculty.</div></div>`;
   const dl = o.dates.map(x => fmtD(x.d) + ' (' + (x.m === 'A' ? 'Absent' : 'Leave') + ')');
   return `<div class="card"><b>Offs in ${esc(o.year)}</b>
     <div class="crow" style="margin-top:6px;gap:8px"><div style="flex:1;text-align:center"><div class="muted">Allowed</div><b style="font-size:22px">${o.allowed}</b></div><div style="flex:1;text-align:center"><div class="muted">Availed</div><b style="font-size:22px;color:${o.used >= o.allowed ? '#c00' : 'inherit'}">${o.used}</b></div><div style="flex:1;text-align:center"><div class="muted">Left</div><b style="font-size:22px">${o.left}</b></div></div>
@@ -598,13 +637,13 @@ async function loadOffs(){
 }
 function offsHtml(){
   const o = S.offAll[S.oy], q = norm(S.oq);
-  let h = `<div class="card"><div class="muted">Offs of each teacher in the year (allowed ${o ? o.allowed : 12}).</div><div style="margin-top:6px">${offsChips()}</div>
+  let h = `<div class="card"><div class="muted">Offs of each permanent teacher in the year (allowed ${o ? o.allowed : 12}).</div><div style="margin-top:6px">${offsChips()}</div>
     <input id="oq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher" value="${esc(S.oq)}">
     ${o ? '<div class="crow"><button class="btn primary" type="button" id="pdfo">Offs PDF</button></div>' : ''}</div>`;
   if(!o) return h + `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading…' : 'Connect to the internet once to load this.'}</div>`;
   const rows = o.rows.filter(r => !q || norm(r.name + ' ' + r.dept).includes(q));
   return h + `<div class="card tbl"><table class="rep"><thead><tr><th>#</th><th>Teacher</th><th>Department</th><th>Availed</th><th>Left</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${esc(r.dept)}</td><td><b style="color:${r.used > o.allowed ? '#c00' : r.used === o.allowed ? '#b36b00' : 'inherit'}">${r.used}</b></td><td>${r.left}</td></tr>`).join('')}</tbody></table></div>
-    <div class="muted" style="margin:4px 4px 12px">Absent days and days marked Leave by the admin. Entered leaves (medical, maternity …), Sundays and holidays are not counted. Only teachers in "Who is counted" are listed.</div>`;
+    <div class="muted" style="margin:4px 4px 12px">Absent days and days marked Leave by the admin. Entered leaves (medical, maternity …), Sundays and holidays are not counted. Casual leaves are for permanent faculty only, so visiting staff are not listed. Only teachers in "Who is counted" are listed.</div>`;
 }
 async function exportOffs(){
   const o = S.offAll[S.oy]; if(!o) return;
@@ -619,7 +658,7 @@ async function exportOffs(){
 
 /* register */
 function register(month){
-  const R = recordsOf(month), L = filtered();
+  const R = recordsOf(month), L = filtered(true);
   const days = [...new Set(Object.values(R).filter(r => r.m && !isSun(r.d) && !holFor(r.d)).map(r => r.d))].sort();
   const [yy, mm] = month.split('-').map(Number), last = new Date(yy, mm, 0).getDate(), cal = [];
   for(let d = 1; d <= last; d++){ const ds = month + '-' + String(d).padStart(2, '0'); if(ds <= today()) cal.push(ds); }
@@ -635,16 +674,16 @@ function register(month){
 }
 function consolidated(){
   const months = S.months.slice().sort(), regs = months.map(register), days = regs.reduce((n, g) => n + g.days.length, 0);
-  const rows = filtered().map((p, i) => ({ p, each:regs.map(g => [g.days.length, g.rows[i].present]), present:regs.reduce((n, g) => n + g.rows[i].present, 0) }));
+  const rows = filtered(true).map((p, i) => ({ p, each:regs.map(g => [g.days.length, g.rows[i].present]), present:regs.reduce((n, g) => n + g.rows[i].present, 0) }));
   return { months, regs, rows, days };
 }
-const onLeave = () => ((S.people && S.people.others) || []).filter(p => p.teaching && (!S.dept || p.dept === S.dept) && (!S.status || p.status === S.status));
+const onLeave = () => ((S.people && S.people.others) || []).filter(p => p.teaching && (!S.dept || p.dept === S.dept) && (!S.status || stype(p) === S.status));
 const leaveLine = () => onLeave().length ? 'Not counted: ' + onLeave().map(p => p.name + (p.why ? ' (' + p.why + ')' : '')).join(', ') : '';
 function regHtml(){
   const C = consolidated(), multi = C.months.length > 1, missing = C.months.filter(m => !have(m));
-  const chips = monthList().map(m => `<button type="button" class="chip big ${S.months.includes(m) ? 'on' : ''}" data-mon="${m}" aria-pressed="${S.months.includes(m)}">${shortMonth(m)}</button>`).join('');
-  return `<div class="card"><div class="muted">Tap one month, or several for a consolidated report.</div><div class="crow" style="margin-top:6px">${chips}</div>
-    <input id="rq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher" value="${esc(S.q)}">
+    return `<div class="card"><div class="muted">Tap one month, several, or All months for a consolidated report.</div>${monthPick()}
+    <div class="muted" style="margin-top:8px">Staff in the report</div>${typeChips()}
+    <div class="acw"><input id="rq" class="sq" style="margin-top:8px" type="search" placeholder="Search teacher (type a few letters)" value="${esc(S.q)}" autocomplete="off">${acBox('rqac')}</div>
     <div class="crow"><button class="btn primary" type="button" id="pdf">Consolidated PDF</button><button class="btn primary" type="button" id="pdfd">Daily register PDF</button><button class="btn" type="button" id="xl">Excel (both)</button></div>
     <div class="muted" style="margin-top:6px">${C.days} working day(s) in ${esc(period(C.months))}. Working days = days (without Sundays) on which attendance was taken. Present includes Late and Duty; days of an entered leave count as Leave.</div>
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>
@@ -684,7 +723,7 @@ const HEADS = (G, xl) => ['SNO', 'Teacher', 'Designation', 'Department'].concat(
 const LINES = (G, off) => G.rows.map((r, i) => [i + 1, r.p.name, r.p.desig, r.p.dept].concat(r.cells.map((c, j) => c || (off ? (r.lv[j] ? r.lv[j].ty : G.kind[j]) : '')), [r.present]));
 const CHEADS = C => ['Teacher', 'Designation', 'Department'].concat(C.months.map((m, i) => shortMonth(m) + ' (' + C.regs[i].days.length + ' WD)'), C.months.length > 1 ? ['TOTAL (' + C.days + ' WD)'] : []);
 const CLINES = C => C.rows.map(r => [r.p.name, r.p.desig, r.p.dept].concat(r.each.map(x => x[1]), C.months.length > 1 ? [r.present] : []));
-const fileName = (C, ext, kind) => 'Teacher Attendance ' + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
+const fileName = (C, ext, kind) => 'Teacher Attendance ' + (S.status ? S.status + ' ' : '') + (kind === 'daily' ? 'Daily Register ' : 'Consolidated ') + (C.months.length === 1 ? monthName(C.months[0]) : shortMonth(C.months[0]) + ' to ' + shortMonth(C.months[C.months.length - 1])) + ' as on ' + today() + '.' + ext;
 function monthTable(doc, G, Y){
   const n = G.cal.length, w = doc.internal.pageSize.getWidth(), fixed = 7 + 33 + 28 + 21 + 15, dayW = Math.min(8, (w - 16 - fixed) / Math.max(1, n));
   const cs = { 0:{ cellWidth:7 }, 1:{ halign:'left', cellWidth:33, fontStyle:'bold', fontSize:4.9 }, 2:{ halign:'left', cellWidth:28, fontSize:4.4 }, 3:{ halign:'left', cellWidth:21, fontSize:4.4 } };
@@ -750,14 +789,14 @@ function dailyFx(G){
 async function exportFile(kind){
   if(S.months.some(m => !have(m))){ JCW.toast('Some chosen months are not loaded yet. Connect to the internet and wait a moment.'); return; }
   const C = consolidated(), multi = C.months.length > 1;
-  const daily = kind === 'daily', title = 'Teacher Attendance ' + (daily ? 'Daily Register' : 'Consolidated Report') + ', ' + period(C.months);
+  const daily = kind === 'daily', title = 'Teacher Attendance ' + (daily ? 'Daily Register' : 'Consolidated Report') + (S.status ? ' (' + S.status + ' Faculty)' : '') + ', ' + period(C.months);
   if(!C.days){ JCW.toast('No attendance is marked in the chosen month(s).'); return; }
   const marked = C.regs.filter(g => g.days.length);
   try{
     JCW.toast('Preparing…');
     if(kind === 'xl'){
-      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register, ' + monthName(g.month), rows:[HEADS(g, true)].concat(LINES(g, true)), ...dailyFx(g) }));
-      sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report, ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
+      const sheets = marked.map(g => ({ name:monthName(g.month), title:'Teacher Attendance Daily Register' + (S.status ? ' (' + S.status + ' Faculty)' : '') + ', ' + monthName(g.month), rows:[HEADS(g, true)].concat(LINES(g, true)), ...dailyFx(g) }));
+      sheets.unshift({ name:'Consolidated', title:'Teacher Attendance Consolidated Report' + (S.status ? ' (' + S.status + ' Faculty)' : '') + ', ' + period(C.months), rows:[CHEADS(C)].concat(CLINES(C)) });
       const notes = [].concat(...C.months.map(m => ((cache(m) || {}).notes || []).map(x => [fmtD(x.d), x.n])));
       if(notes.length) sheets.push({ name:'Notes', title:'Notes of the dates', rows:[['Date', 'Note']].concat(notes.sort()) });
       const f = await JCW.xlsx(sheets, fileName(C, 'xlsx', 'cons')); JCW.offer(f.blob, f.name, 'Teacher Attendance, ' + period(C.months)); return;
@@ -768,9 +807,9 @@ async function exportFile(kind){
     try{ localStorage.setItem(KEY, '1'); }catch(e){}
     const doc = JCW.newDoc('landscape');
     try{ if(was === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, was); }catch(e){}
-    const sub = [S.dept, S.status].filter(Boolean).join(' · ') || 'Teaching faculty';
+    const sub = [S.dept, S.status && S.status + ' faculty'].filter(Boolean).join(' · ') || 'Teaching faculty';
     if(daily){
-      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Teacher Attendance Daily Register, ' + monthName(g.month), ['Jinnah College for Women', sub, g.rows.length + ' teachers', 'Working days ' + g.days.length, leaveLine()].filter(Boolean).join(' · '))); });
+      marked.forEach((g, i) => { if(i) doc.addPage(); monthTable(doc, g, JCW.heading(doc, 6, 'Teacher Attendance Daily Register' + (S.status ? ' (' + S.status + ' Faculty)' : '') + ', ' + monthName(g.month), ['Jinnah College for Women', sub, g.rows.length + ' teachers', 'Working days ' + g.days.length, leaveLine()].filter(Boolean).join(' · '))); });
       JCW.finalize(doc, { noBand:true }); JCW.offer(doc.output('blob'), fileName(C, 'pdf', 'daily'), title); return;
     }
     {
@@ -854,7 +893,7 @@ function wire(){
   on('selSt', 'onchange', e => { S.status = e.target.value; render(); });
   on('selMon', 'onchange', e => { S.month = e.target.value; S.day = S.month === today().slice(0, 7) ? lastDay() : S.month + '-02'; if(isSun(S.day)) S.day = S.month + '-03'; load([S.month]); });
   const strip = $('#strip');
-  if(strip) strip.onclick = e => { const b = e.target.closest('[data-day]'); if(b && !b.disabled) setDay(b.dataset.day); };
+  if(strip) strip.onclick = e => { const b = e.target.closest('[data-day]'); if(!b || b.disabled) return; if(b.dataset.why){ JCW.toast(nice(b.dataset.day) + ' is closed: ' + b.dataset.why + '. Attendance is not marked on this day.'); return; } setDay(b.dataset.day); };
   on('todayBtn', 'onclick', () => { S.month = lastDay().slice(0, 7); S.day = lastDay(); load([S.month]); });
   on('noteBtn', 'onclick', openNote);
   on('sl', 'onclick', e => { if(e.target.closest('[data-act="note"]')) openNote(); });
@@ -876,10 +915,16 @@ function wire(){
     S.months = sel ? S.months.filter(x => x !== m) : S.months.concat(m); load(S.months);
   });
   on('rq', 'onchange', e => { S.q = e.target.value; render(); });
+  acWire('rq', 'rqac', n => { S.q = n; render(); }, v => { S.q = v; render(); });
+  acWire('ctq', 'ctac', n => { S.ct = n; render(); }, null);
+  document.querySelectorAll('[data-stype]').forEach(b => b.onclick = () => { S.status = b.dataset.stype; render(); });
+  document.querySelectorAll('[data-yr]').forEach(b => b.onclick = () => { S.year = String(Number(yearOf()) + Number(b.dataset.yr)); render(); });
+  on('monAll', 'onclick', () => { S.months = yearMonths(); load(S.months); });
+  on('monNow', 'onclick', () => { S.year = today().slice(0, 4); S.months = [today().slice(0, 7)]; load(S.months); });
   on('pdfc', 'onclick', exportCal); on('pdfo', 'onclick', exportOffs);
   on('oq', 'oninput', e => { S.oq = e.target.value; const d = document.createElement('div'); d.innerHTML = offsHtml(); $('#body').innerHTML = d.innerHTML; wire(); const i = $('#oq'); i.focus(); i.setSelectionRange(99, 99); });
   document.querySelectorAll('[data-oy]').forEach(b => b.onclick = () => { S.oy = b.dataset.oy; if(MINE) load(S.months); else loadOffs(); });
-  on('ctq', 'onchange', e => { const v = norm(e.target.value), T = teachers(), hit = T.find(p => norm(p.name) === v) || (T.filter(p => norm(p.name).includes(v)).length === 1 ? T.filter(p => norm(p.name).includes(v))[0] : null); if(hit){ S.ct = hit.name; render(); } else if(!v){ S.ct = ''; render(); } else JCW.toast('Choose the name from the list.'); });
+  if(false) on('ctq', 'onchange', e => { const v = norm(e.target.value), T = teachers(), hit = T.find(p => norm(p.name) === v) || (T.filter(p => norm(p.name).includes(v)).length === 1 ? T.filter(p => norm(p.name).includes(v))[0] : null); if(hit){ S.ct = hit.name; render(); } else if(!v){ S.ct = ''; render(); } else JCW.toast('Choose the name from the list.'); });
   on('pdf', 'onclick', () => exportFile('pdf')); on('pdfd', 'onclick', () => exportFile('daily')); on('xl', 'onclick', () => exportFile('xl'));
   on('wq', 'oninput', e => { S.wq = e.target.value; const d = document.createElement('div'); d.innerHTML = whoHtml(); $('#who').replaceWith(d.querySelector('#who')); wireWho(); });
   wireWho();
