@@ -68,7 +68,7 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 .day.sun span{color:#FF9C93}.day.today{border:1.5px solid #8FB0FF}
 .day.sel{background:#fff;border-color:#fff;box-shadow:0 0 0 3px rgba(143,176,255,.55)}.day.sel span,.day.sel b{color:#0F1B2D}
 .day.has::after,.day.miss::after{content:"";position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:#5FD3A2}
-.day.miss::after{background:#FFA94D}.day:disabled{opacity:.28}
+.day.miss::after{background:#FFA94D}.day:disabled,.day.closed{opacity:.28}.holnote{margin:6px 2px 0;font-size:12px;color:#FFD9A8}
 .day.hasnote{outline:2px dotted #FFD166;outline-offset:-3px}
 .pbar{display:flex;align-items:center;gap:5px;margin-top:8px}
 .pbar span{font-size:11px;font-weight:700;color:rgba(255,255,255,.7);margin-right:2px;white-space:nowrap}
@@ -862,10 +862,19 @@ function monthYear(){
   const start = (now.getMonth() > 7 || (now.getMonth() === 7 && now.getDate() >= 15)) ? now.getFullYear() : now.getFullYear() - 1;
   return { m, y: m >= 7 ? start : start + 1 };
 }
+/* public holidays and vacations (entered in the teacher attendance Holidays tab): attendance is closed on these days */
+let HOLS = store.get('hols', []);
+const holOf = (y, m, day) => { const d = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  return HOLS.find(h => h.y ? d.slice(0, 4) >= h.f.slice(0, 4) && h.f.slice(5) <= d.slice(5) && d.slice(5) <= h.to.slice(5) : h.f <= d && d <= h.to) || null; };
+async function loadHols(){
+  if(!authed() || !navigator.onLine) return;
+  try{ const r = await api({ action:'holidays' }, 30000);
+    if(r && r.ok && Array.isArray(r.holidays)){ const ch = JSON.stringify(r.holidays) !== JSON.stringify(HOLS); HOLS = r.holidays; store.set('hols', HOLS); if(ch && appView === 'att' && !dirty) renderMain(); } }catch(e){}
+}
 function dayInfo(){
   const { m, y } = monthYear(), n = new Date(y, m + 1, 0).getDate(), d = data[sheetName()];
   const srv = d && d.days && d.days.length >= 25 ? d.days : null;
-  const avail = Array.from({ length:n }, (_, i) => i + 1).filter(x => (!srv || srv.includes(x)) && new Date(y, m, x).getDay() !== 0);
+  const avail = Array.from({ length:n }, (_, i) => i + 1).filter(x => (!srv || srv.includes(x)) && new Date(y, m, x).getDay() !== 0 && !holOf(y, m, x));
   const now = new Date();
   return { m, y, n, avail, isCur: now.getMonth() === m && now.getFullYear() === y, today: now.getDate() };
 }
@@ -1624,14 +1633,20 @@ function mtBodyHtml(d){
       <span class="who"><b>${esc(s.name)}</b><small><span>${esc(s.roll)}</span><span class="pct"></span><span class="mtp"></span>${s.off ? offTag(s) : ''}${tagHtml(s.roll)}</small></span>
       <input class="mk" type="text" autocapitalize="characters" autocomplete="off" placeholder="Marks" aria-label="Marks for ${esc(s.name)}" value="${esc(mtDraft.marks[s.roll] || '')}" ${s.off ? 'disabled' : ''}></li>`).join('') + '</ul>';
 }
+const MS3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/** one line per holiday of the month: why those dates are greyed out */
+function holNote(y, m, n){
+  const g = []; for(let d = 1; d <= n; d++){ const h = holOf(y, m, d); if(!h) continue; const l = g[g.length - 1]; if(l && l.h === h && l.to === d - 1) l.to = d; else g.push({ h, f:d, to:d }); }
+  return g.length ? '<div class="holnote">' + g.map(x => `<div>${x.f}${x.to > x.f ? '–' + x.to : ''} ${MS3[m]}: closed, ${esc(x.h.n)}</div>`).join('') + '</div>' : '';
+}
 function renderMain(){
   const sy = window.scrollY; ensureSel(); fixDay();
   if(!dirty){ loadDraft(); if(mode === 'mt') loadMtDraft(); }
   const e = entry(), name = sheetName(), d = data[name], info = dayInfo(), { m, y, n, avail, isCur, today } = info, fd = firstDataDay(n);
   const strip = Array.from({ length:n }, (_, i) => {
-  const day = i + 1, wd = new Date(y, m, day).getDay(), ln = lecN(day);
+  const day = i + 1, wd = new Date(y, m, day).getDay(), ln = lecN(day), hl = holOf(y, m, day), hw = hl ? hl.n : (wd === 0 ? 'Sunday' : '');
   const cls = [day === sel.day ? 'sel' : '', isCur && day === today ? 'today' : '', wd === 0 ? 'sun' : '', hasData(day) ? 'has' : (isMissed(day, fd, info) ? 'miss' : ''), ln > 1 ? 'multi' : '', noteFor(day) ? 'hasnote' : ''].filter(Boolean).join(' ');
-  return `<button class="day ${cls}" data-day="${day}" ${avail.includes(day) ? '' : 'disabled'} aria-label="${day} ${MONTHS[m]}${ln > 1 ? ', ' + ln + ' lectures' : ''}" ${day === sel.day ? 'aria-current="date"' : ''}><span>${WD[wd]}</span><b>${day}</b>${ln > 1 ? '<i class="mb">\u00d7' + ln + '</i>' : ''}</button>`;
+  return `<button class="day ${cls} ${hw ? 'closed' : ''}" data-day="${day}" ${hw ? `data-why="${esc(hw)}"` : ''} ${avail.includes(day) || hw ? '' : 'disabled'} aria-label="${day} ${MONTHS[m]}${ln > 1 ? ', ' + ln + ' lectures' : ''}" ${day === sel.day ? 'aria-current="date"' : ''}><span>${WD[wd]}</span><b>${day}</b>${ln > 1 ? '<i class="mb">\u00d7' + ln + '</i>' : ''}</button>`;
 }).join('');
   const savedP = pmOf(sel.day);
  const nLec = lecCount();
@@ -1677,7 +1692,7 @@ const perBar = (mode !== 'att' || !hasMulti()) ? '' :
             <button class="ib" id="guestBtn" aria-label="Add guest student" title="Add guest student">${IC.guest}</button><button class="ib" id="sumBtn" aria-label="Monthly summary" title="Monthly summary">${IC.sum}</button><button class="ib" id="printBtn" aria-label="Print sheet" title="Print sheet">${IC.print}</button></div></div>
         ${mode === 'mt' ? `<label class="tot"><span>Total marks</span><input id="mtTotal" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 20" value="${esc(mtDraft.total)}"></label>
         <div class="cnt" id="mtInfo"></div><button class="fillA" id="mtFillA">Fill empty with A (absent)</button>`
-          : `<div class="strip" id="strip">${strip}</div>${perBar}<div class="prow"><div class="bar3" id="bar3"></div><div class="nums" id="nums"></div></div>`}
+          : `<div class="strip" id="strip">${strip}</div>${holNote(y, m, n)}${perBar}<div class="prow"><div class="bar3" id="bar3"></div><div class="nums" id="nums"></div></div>`}
       </div></div>
     </div>
     <div class="wrap"><div class="sline" id="sline" role="status"></div>
@@ -2061,7 +2076,7 @@ document.addEventListener('click', ev => {
   }
   if((b = t.closest('#app .who'))){ const r = b.closest('.row'); if(r) openStudent(r.dataset.roll); return; }
   if((b = t.closest('[data-mode]'))){ if(b.dataset.mode !== mode) switchTo(() => { mode = b.dataset.mode; store.set('mode', mode); }); return; }
-  if((b = t.closest('#strip [data-day]'))){ if(!b.disabled) switchTo(() => pickDay(Number(b.dataset.day))); return; }
+  if((b = t.closest('#strip [data-day]'))){ if(b.dataset.why){ toast(b.dataset.day + ' ' + MS3[dayInfo().m] + ' is closed: ' + b.dataset.why + '. Attendance is not marked on this day.'); return; } if(!b.disabled) switchTo(() => pickDay(Number(b.dataset.day))); return; }
   if((b = t.closest('#perBar [data-per]'))){ const p = Number(b.dataset.per); if(p !== sel.period) switchTo(() => { sel.period = p; }); return; }
   if((b = t.closest('#fl [data-f]'))){ filterQ = b.dataset.f; paintFilters(); return; }
   if((b = t.closest('#sline'))){ if(b.dataset.act === 'low') return openSummary('att'); if(b.dataset.act === 'note') return openNote(); return; }
@@ -7300,6 +7315,7 @@ async function checkScope(){
   if(!authed() || !navigator.onLine || Date.now() - scopeAt < 600000) return;
   scopeAt = Date.now();
   try{
+    loadHols();
     const r = await api({ action:'whoami' });
     if(r && r.ok){
       const ttChanged = setTT(r);
