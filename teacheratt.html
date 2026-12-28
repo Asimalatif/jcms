@@ -729,7 +729,7 @@ function whoHtml(){
   const box = (title, help, L, on) => `<div class="card"><b>${title}: ${L.length}</b><div class="muted">${help}</div>${whoRows(L, on)}</div>`;
   return `<div class="card"><input id="wq" class="sq" type="search" placeholder="Search name" value="${esc(S.wq)}"><div class="muted">${navigator.onLine ? 'Tick to count, untick to leave out. Saved at once; marks already given are kept. For a leave with dates use the Leaves screen instead.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
     + addStaffCard()
-    + box('Counted', 'Shown for marking and in the register.', S.people.teachers, true)
+    + box('Counted', 'Shown for marking and in the register.', S.people.teachers.filter(p => !p.gone), true)
     + (left.length ? box('Teaching staff left out', 'Tick again when she is back.', left, false) : '')
     + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false)
     + `<div class="card"><b>Test data (2026)</b><div class="muted">For checking the system before it starts. Fills every counted teacher with sample attendance for every working day of 2026 so far (about 90% present, some late, on duty, absent or leave; a few teachers cross the 12 offs). Days she already has a real mark are left alone. Sundays and holidays are skipped: enter the vacations in Holidays first. Every sample mark says "DEMO SAMPLE" and "Marked by demo", and Remove takes away exactly those.</div>
