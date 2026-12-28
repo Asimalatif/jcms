@@ -702,7 +702,7 @@ const DESIGS = ['Lecturer', 'Assistant Professor', 'Associate Professor', 'Profe
 function addStaffCard(){
   const depts = [...new Set(S.people.teachers.concat(S.people.others).map(p => p.dept).filter(Boolean))].sort(), off = !navigator.onLine;
   return `<div class="card addf"><b>Add staff for attendance</b>
-    <div class="muted">For a teacher who has joined but has no class in the timetable yet. She is marked every day like everyone else. No login is made here: the admin gives her login and password later, and her attendance carries on (same name).</div>
+    <div class="muted">For a teacher who has joined but has no class in the timetable yet. She is marked every day like everyone else. She is also added to the Users sheet (name, status, designation, department) with no username or password yet, so she is in your lists. The admin gives her login and password later, in the same row.</div>
     <label for="asN">Full name</label><input id="asN" type="text" maxlength="70" placeholder="e.g. Ms. Sana Gul" autocomplete="off">
     <label for="asD">Designation</label><select id="asD">${DESIGS.map(d => `<option>${d}</option>`).join('')}</select>
     <label for="asP">Department</label><input id="asP" type="text" maxlength="60" list="asPl" placeholder="Choose or write" autocomplete="off"><datalist id="asPl">${depts.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
@@ -716,7 +716,7 @@ async function addStaff(){
   if(req.name.length < 3){ err.textContent = 'Write her full name.'; return; }
   if(!req.dept){ err.textContent = 'Write or choose her department.'; return; }
   b.disabled = true; b.textContent = 'Adding…';
-  try{ const r = await JCW.api(req, 90000); S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people); render(); JCW.toast(req.name + ' added. She now appears in Mark and in the registers.'); }
+  try{ const r = await JCW.api(req, 90000); S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people); render(); JCW.toast(req.name + ' added to attendance and to the Users sheet (no login yet).'); }
   catch(e){ err.textContent = e.message; b.disabled = false; b.textContent = 'Add to attendance'; }
 }
 async function removeStaff(name){
