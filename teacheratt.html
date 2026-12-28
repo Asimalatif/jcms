@@ -124,6 +124,7 @@ ul.list{list-style:none;margin:0;padding:0}
 .cd{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:11px}.cd b{font-size:13px}.cd em{font-style:normal;font-size:9px;font-weight:700;min-height:11px}
 .cd.sun,.cd.hol{background:#d9d9d9;border-color:#bdbdbd}.cd.mLM{background:#ffd1dc;border-color:#f3a6b8}.cd.fut{opacity:.45}.cd.mA{background:#e00;border-color:#e00;color:#fff}.cd.mL{background:#fff2cc}.cd.mP{background:#c6efce;border-color:#9fd9ac}.cd.mP em{color:#000;font-size:17px;font-weight:800;line-height:1}.cd.mLT,.cd.mOD{background:#e3f5e7;border-color:#b9e2c3}.cd.mLT em,.cd.mOD em{color:#14683b}
 .tabs2{overflow-x:auto;scrollbar-width:none}.tabs2::-webkit-scrollbar{display:none}.tabs2 button{flex:0 0 auto;padding-left:11px;padding-right:11px}
+.addf label{display:block;font-weight:700;margin:10px 0 4px;font-size:14px}.addf input,.addf select{display:block;width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;font:inherit;background:#fff;color:inherit}
 .tbl{overflow:auto}table.rep th,table.rep td{border:1px solid #2b1912;text-align:center;padding:5px 6px;white-space:nowrap}table.rep td.l{text-align:left;font-weight:700}table.rep th{font-weight:800}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center}th{background:var(--accent);color:var(--on-accent)}td:first-child,th:first-child{text-align:left}
 label.wh{display:flex;gap:10px;align-items:flex-start;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -695,12 +696,39 @@ function regHtml(){
 function whoRows(L, on){
   const q = S.wq.toLowerCase().split(/\s+/).filter(Boolean), off = S.busy || !navigator.onLine;
   return L.filter(p => q.every(w => (p.name + ' ' + p.desig + ' ' + p.dept).toLowerCase().includes(w))).map(p =>
-    `<label class="wh"><input type="checkbox" data-who="${esc(p.name)}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${esc(p.name)}</b><small>${esc([p.desig, p.dept, p.status].filter(Boolean).join(' · '))}${p.why ? ' · <b>' + esc(p.why) + '</b>' : ''}</small></span></label>`).join('') || '<div class="muted">Nobody.</div>';
+    `<label class="wh"><input type="checkbox" data-who="${esc(p.name)}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${esc(p.name)}</b><small>${esc([p.desig, p.dept, p.status].filter(Boolean).join(' · '))}${p.why ? ' · <b>' + esc(p.why) + '</b>' : ''}${p.extra ? ' · <b>added here, no login yet</b> <a href="#" data-xrm="' + esc(p.name) + '">Remove</a>' : ''}</small></span></label>`).join('') || '<div class="muted">Nobody.</div>';
+}
+const DESIGS = ['Lecturer', 'Assistant Professor', 'Associate Professor', 'Professor', 'Instructor', 'Demonstrator'];
+function addStaffCard(){
+  const depts = [...new Set(S.people.teachers.concat(S.people.others).map(p => p.dept).filter(Boolean))].sort(), off = !navigator.onLine;
+  return `<div class="card addf"><b>Add staff for attendance</b>
+    <div class="muted">For a teacher who has joined but has no class in the timetable yet. She is marked every day like everyone else. No login is made here: the admin gives her login and password later, and her attendance carries on (same name).</div>
+    <label for="asN">Full name</label><input id="asN" type="text" maxlength="70" placeholder="e.g. Ms. Sana Gul" autocomplete="off">
+    <label for="asD">Designation</label><select id="asD">${DESIGS.map(d => `<option>${d}</option>`).join('')}</select>
+    <label for="asP">Department</label><input id="asP" type="text" maxlength="60" list="asPl" placeholder="Choose or write" autocomplete="off"><datalist id="asPl">${depts.map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+    <label for="asS">Staff type</label><select id="asS"><option>Permanent</option><option>Visiting</option></select>
+    <div class="err" id="asErr" role="alert"></div>
+    <div class="crow" style="margin-top:8px"><button class="btn primary" type="button" id="asAdd" ${off ? 'disabled' : ''}>Add to attendance</button></div>${off ? '<div class="muted">Needs internet.</div>' : ''}</div>`;
+}
+async function addStaff(){
+  const b = $('#asAdd'), err = $('#asErr'); err.textContent = '';
+  const req = { action:'tat_staff_add', name:$('#asN').value.trim(), desig:$('#asD').value, dept:$('#asP').value.trim(), status:$('#asS').value };
+  if(req.name.length < 3){ err.textContent = 'Write her full name.'; return; }
+  if(!req.dept){ err.textContent = 'Write or choose her department.'; return; }
+  b.disabled = true; b.textContent = 'Adding…';
+  try{ const r = await JCW.api(req, 90000); S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people); render(); JCW.toast(req.name + ' added. She now appears in Mark and in the registers.'); }
+  catch(e){ err.textContent = e.message; b.disabled = false; b.textContent = 'Add to attendance'; }
+}
+async function removeStaff(name){
+  if(!confirm('Take ' + name + ' off the attendance list?\nHer marks stay in the registers. You can add her again later.')) return;
+  try{ const r = await JCW.api({ action:'tat_staff_remove', name }, 90000); S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people); render(); JCW.toast('Removed.'); }
+  catch(e){ JCW.toast(e.message); }
 }
 function whoHtml(){
   const O = S.people.others, left = O.filter(p => p.teaching), rest = O.filter(p => !p.teaching);
   const box = (title, help, L, on) => `<div class="card"><b>${title}: ${L.length}</b><div class="muted">${help}</div>${whoRows(L, on)}</div>`;
   return `<div class="card"><input id="wq" class="sq" type="search" placeholder="Search name" value="${esc(S.wq)}"><div class="muted">${navigator.onLine ? 'Tick to count, untick to leave out. Saved at once; marks already given are kept. For a leave with dates use the Leaves screen instead.' : 'Connect to the internet to change ticks.'}${S.busy ? ' <b>Saving…</b>' : ''}</div></div><div id="who">`
+    + addStaffCard()
     + box('Counted', 'Shown for marking and in the register.', S.people.teachers, true)
     + (left.length ? box('Teaching staff left out', 'Tick again when she is back.', left, false) : '')
     + box('Other staff', 'Not teaching by Designation. Tick only if a teacher is listed here by mistake.', rest, false)
@@ -875,6 +903,8 @@ async function demoRun(mode){
   }catch(e){ JCW.toast(e.message); b.disabled = false; }
 }
 function wireWho(){
+  const aa = $('#asAdd'); if(aa) aa.onclick = addStaff;
+  document.querySelectorAll('[data-xrm]').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); removeStaff(a.dataset.xrm); });
   const df = $('#demoFill'), dc = $('#demoClear'); if(df) df.onclick = () => demoRun('fill'); if(dc) dc.onclick = () => demoRun('clear');
   document.querySelectorAll('[data-who]').forEach(c => c.onchange = () => {
     if(c.checked){ pick(c.dataset.who, true, ''); return; }
