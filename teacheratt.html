@@ -466,7 +466,7 @@ function holHtml(){
     <div class="muted" style="margin-top:8px">Public holidays, winter and summer vacations. These dates are greyed out in the date row, nobody can be marked, and they are not counted as working days.${navigator.onLine ? '' : ' Adding or changing needs internet.'}</div></div>
     <div class="card lv gone"><b>Sunday</b><div>Every Sunday · weekly off</div><div class="muted">Closed for marking and not counted as a working day. Nothing to add.</div></div>
     ${L.map(h => { const st = h.to < t ? 'gone' : h.f <= t ? 'now' : 'soon'; return `<div class="card lv ${st}"><b>${esc(h.n)}</b>
-      <div>${h.y ? esc(fmtDM(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtDM(h.to)) : '') + ' <b>every year</b>' : esc(fmtD(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtD(h.to)) : '')} · ${workDays(h.f, h.to)} day(s) without Sundays</div>
+      <div>${h.y ? esc(fmtDM(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtDM(h.to)) : '') + ' <b>every year</b>' : esc(fmtD(h.f)) + (h.to !== h.f ? ' – ' + esc(fmtD(h.to)) : '')} · ${Math.round((new Date(h.to + 'T12:00') - new Date(h.f + 'T12:00')) / 864e5) + 1} day(s)</div>
       <div class="muted">${st === 'now' ? '<b>On now</b>' : st === 'soon' ? 'Not started' : 'Ended'}${h.by ? ' · entered by ' + esc(h.by) : ''}</div>
       <div class="crow" style="margin-top:8px"><button class="btn small" data-holedit="${esc(h.id)}">Change</button><button class="btn small danger" data-holdel="${esc(h.id)}">Delete</button></div></div>`; }).join('') || '<div class="note0">No holiday entered.</div>'}`;
 }
