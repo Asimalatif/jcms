@@ -561,7 +561,7 @@ function calHtml(){
   const oa = !MINE && S.offAll[S.oy], orow = oa && oa.rows.find(r => norm(r.name) === norm(S.ct));
   if(orow) h += offsCard(Object.assign({ year:oa.year, allowed:oa.allowed }, orow));
   h += `<div class="card"><b>${esc(S.ct)}</b><div class="muted">${esc(who ? [who.desig, who.dept].filter(Boolean).join(' · ') : '')}</div></div>`;
-  months.forEach(m => {
+  months.slice().reverse().forEach(m => {   /* latest month first */
     const M = calModel(m, S.ct);
     h += `<div class="card"><b>${esc(monthName(m))}</b><div class="calg"><div class="calh">${CALMON.map(x => `<span>${x}</span>`).join('')}</div>${M.weeks.map(w => `<div class="calw">${w.map(c => {
       if(c.kind === 'blank') return '<i></i>';
@@ -586,7 +586,7 @@ async function exportCal(){
     const title = 'Teacher Attendance Calendar, ' + period(months);
     let Y = JCW.heading(doc, 6, title, 'Jinnah College for Women · ' + S.ct + (who.desig || who.dept ? ' · ' + [who.desig, who.dept].filter(Boolean).join(' · ') : ''));
     const ph = doc.internal.pageSize.getHeight();
-    months.forEach((m, i) => {
+    months.slice().reverse().forEach((m, i) => {   /* latest month first */
       const M = calModel(m, S.ct);
       if(Y > ph - 105){ doc.addPage(); Y = 14; }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(0, 0, 0); doc.text(monthName(m), 14, Y + 4);
