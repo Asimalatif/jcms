@@ -152,7 +152,8 @@ const $ = s => document.querySelector(s), esc = JCW.esc;
 const lsg = (k, d) => { try{ const v = localStorage.getItem('csa2_' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } };
 const lss = (k, v) => { try{ localStorage.setItem('csa2_' + k, JSON.stringify(v)); return true; }catch(e){ return false; } };
 const ME = String(lsg('user', '')).toLowerCase(), MYNAME = lsg('teacher', '') || ME;
-const K = k => 'tat_' + k + '_' + ME;
+/* saved copies are kept per page mode: the leaves-only page must not leave 'mark: false' behind for the full page (it would show two tabs) */
+const K = k => 'tat_' + k + (new URLSearchParams(location.search).get('only') === 'leaves' ? '_L' : new URLSearchParams(location.search).get('me') === '1' ? '_M' : '') + '_' + ME;
 const ONLY = new URLSearchParams(location.search).get('only') === 'leaves';       /* the leave in-charge: leaves only */
 const MINE = new URLSearchParams(location.search).get('me') === '1';             /* a teacher's own login: her own calendar only */
 const BTNS = [['P','P','p'], ['A','A','a'], ['L','L','l'], ['LT','Late','t'], ['OD','Duty','d']];
@@ -184,7 +185,7 @@ const IC = {
 };
 
 const S = { view: MINE ? 'cal' : ONLY ? 'leaves' : 'mark', ct:'', oy:String(new Date().getFullYear()), offs:lsg(K('offs'), {}), offAll:lsg(K('offall'), {}), oq:'', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
-  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:lsg(K('can'), { mark:!ONLY && !MINE }), err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
+  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:(ONLY || MINE) ? lsg(K('can'), { mark:false }) : { mark:true }, err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
 let queue = lsg(K('queue'), {});                          /* 'date|teacher' -> mark waiting to be sent */
 let nq = lsg(K('nq'), {});                                /* date -> day note waiting to be sent */
 const waiting = () => Object.keys(queue).length + Object.keys(nq).length;
