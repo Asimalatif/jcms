@@ -365,7 +365,7 @@ function render(){
   else body = S.view === 'mark' ? markHtml() : S.view === 'leaves' ? leavesHtml() : S.view === 'hol' ? holHtml() : S.view === 'reg' ? regHtml() : S.view === 'cal' ? calHtml() : S.view === 'offs' ? offsHtml() : whoHtml();
   $('#app').className = S.hid ? 'hidden' : '';
   $('#app').innerHTML = `<div class="stick"><header class="top"><div class="row1">
-      <a class="hideBtn" href="index.html" aria-label="Home" title="Home">${IC.home}</a>
+      <a class="hideBtn" href="index.html#home" aria-label="Home" title="Home">${IC.home}</a>
       <div class="ttl"><h1>${MINE ? 'My attendance' : 'Teacher attendance'}</h1><div class="teacher">${esc(MYNAME)}${!S.can.mark && !MINE ? ' · leaves' : ''}</div></div>
       <button class="hideBtn" id="panelBtn" aria-expanded="${!S.hid}" aria-label="${S.hid ? 'Show' : 'Hide'} controls">${IC.up}</button>
       <button class="sync" id="statusChip" aria-label="Sync status"><span class="dot"></span><span id="statusTxt"></span></button></div></header>
