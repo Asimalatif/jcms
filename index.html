@@ -3515,6 +3515,7 @@ function lowList(mode, list){
 
 /* ---------- header + navigation ---------- */
 function navHtml(){
+  if(kioskPage()) return '';
   const tabs = [['home', I.home, 'Home'], svcHid('att') ? null : ['att', I.att, 'Attendance'], ['reports', I.doc, 'Reports']].filter(Boolean);
   if(scope) tabs.push(['admin', I.col, scope === 'all' ? 'College' : 'Dept.']);
   return `<nav class="vtabs" aria-label="Screens">${tabs.map(t => `<button type="button" data-view="${t[0]}" class="${appView === t[0] ? 'on' : ''}" ${appView === t[0] ? 'aria-current="page"' : ''}>${t[1]}<span>${t[2]}</span></button>`).join('')}</nav>`;
@@ -3672,6 +3673,7 @@ function renderHome(){
   items.forEach(x => { const r = planRange(x.plan); if(!r) return; if(r.s <= nowM && nowM < r.e) nowX = x; else if(r.s > nowM && !nextX && !x.done) nextX = x; });
 
   let h = header('JCMS', greet() + ', ' + (teacher || user) + (isAdmin ? ' (admin)' : '')) + '<main class="wrap2"><div class="grid2">';
+  if(kioskPage()){ $q('#app').innerHTML = h + svcCard() + '</div></main>'; return; }
   const college = scope ? collegeCard() : '';
   if(college && !cur.length) h += college;
   if(isTTM) h += ttmCard();
@@ -3741,6 +3743,16 @@ function pvCard(){
   const L = store.get('pvd', []); if(!Array.isArray(L) || !L.length) return '';
   return `<section class="card"><h3>${I.check} Physical verification duty</h3><div class="sub">You are in the verification team of ${L.map(x => `<b>${esc(x.area)}</b> (${esc(x.status)})`).join(', ')}. Check the stock list, change any value in the table, add or remove items, then submit it to the admin.</div>
     <div class="acts2"><a class="btn primary" href="physical.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open my verification</a></div></section>`;
+}
+/* A login whose only pages are the teacher-attendance ones and that teaches no classes (e.g. the faculty attendance in-charge)
+   opens straight into that page and sees nothing else. teacheratt.html's Home button goes to index.html#home: a bare home (sign-out). */
+function kioskPage(){
+  if(isAdmin) return '';
+  const b = (svc || []).filter(k => !/^hide/.test(k));
+  if(!b.length || b.some(k => !['teacheratt', 'teacherleave', 'myattendance'].includes(k))) return '';
+  if(!b.includes('teacheratt') && !b.includes('teacherleave')) return '';
+  try{ if(mine().length || myRows().length) return ''; }catch(e){ return ''; }   // she teaches classes: the normal home
+  return b.includes('teacheratt') ? 'teacheratt.html' : 'teacheratt.html?only=leaves';
 }
 function svcCard(){
   const L = svc.filter(k => SVC_PAGES[k] && !(k === 'leaves' && store.get('lvOp', false)));
@@ -7340,6 +7352,7 @@ window.renderMain = function(){
     appView = 'home'; prof = null;
   }
   setTimeout(checkScope, 0); setTimeout(admHidLoad, 0);
+  const kp = kioskPage(); if(kp && location.hash !== '#home'){ location.replace(kp); return; }   // faculty attendance in-charge: only that page
   if(appView === 'att' && svcHid('att')) appView = 'home';             // v8.35 Attendance switched off for this login
   document.body.dataset.screen = appView;
   const enter = lastView !== appView, force = forceNext; forceNext = false;
