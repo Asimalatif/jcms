@@ -6205,7 +6205,7 @@ function renderFree(){
 function freeBody(M){
   if(fr.wk) return freeWeekBody() + subsCard();
   M = M || freeModel();
-  let h = '', dep = null;
+  let h = '<a class="btn small primary" href="substitutes.html" style="text-decoration:none;display:inline-flex;align-items:center;margin-bottom:10px">Absent teachers: who can take their classes</a>', dep = null;
   h += `<section class="card"><h3>${I.check} Free in ${esc(freeSlotLabel())} <span class="ct">${M.free.length}</span></h3><div class="sub">They teach ${timesAll().E.length ? 'in the ' + (fr.sh === 'E' ? 'evening' : 'morning') + ' ' : ''}on ${DOWN[fr.d]} but not in this period. "Before / after" = their nearest classes that day.</div>`;
   h += freeListHtml(M);
   if(!M.free.length) h += '<div class="empty">No teacher who teaches that day is free in this period.</div>';
