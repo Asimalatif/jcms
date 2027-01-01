@@ -471,12 +471,12 @@ async function openSubs(){
     box.className = ''; box.innerHTML = r.items.map(it => {
       const me = who[norm(it.name)] || {}, lv = leaveFor(it.name, d);
       return `<div class="sbx"><b>${esc(it.name)}</b> <span class="rtag">${lv ? esc(lv.ty) : 'Absent'}</span>` + (it.periods.length ? it.periods.map(pp => {
-        const fr = (r.free[pp.p] || []).filter(f => { const x = who[norm(f.n)]; return x && !['A', 'L'].includes(eff(x, d, R)); })
-          .sort((a, b) => ((b.d === me.dept) - (a.d === me.dept)) || (a.l - b.l) || a.n.localeCompare(b.n));
+        const fr = (r.free[pp.p] || []).filter(f => { const x = who[norm(f.n)]; return x && (!me.dept || x.dept === me.dept) && !['A', 'L'].includes(eff(x, d, R)); })
+          .sort((a, b) => (a.l - b.l) || a.n.localeCompare(b.n));
         return `<div style="margin-top:6px"><b>Period ${esc(pp.p)}</b> · ${esc(pp.cls)} · ${esc(pp.sub)}${pp.room ? ' · Room ' + esc(pp.room) : ''}<br>`
-          + (fr.length ? fr.slice(0, 6).map(f => `<span class="fr" title="${f.l} period(s) today">${esc(f.n)}</span>`).join('') + (fr.length > 6 ? ` <span class="muted">+${fr.length - 6} more</span>` : '') : '<span class="muted">Nobody is free.</span>') + '</div>';
+          + (fr.length ? fr.slice(0, 6).map(f => `<span class="fr" title="${f.l} period(s) today">${esc(f.n)}</span>`).join('') + (fr.length > 6 ? ` <span class="muted">+${fr.length - 6} more</span>` : '') : '<span class="muted">Nobody is free in ' + esc(me.dept || 'the college') + '.</span>') + '</div>';
       }).join('') : '<div class="muted">No classes on the timetable this day.</div>') + '</div>';
-    }).join('') + '<div class="muted" style="margin-top:8px">Free teachers: same department first, then the lightest day.</div>';
+    }).join('') + '<div class="muted" style="margin-top:8px">Free teachers of the same department, lightest day first.</div>';
   }catch(e){ const box = $('#sbBody'); if(box) box.textContent = e.message; }
 }
 
