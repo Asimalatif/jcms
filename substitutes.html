@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="inksaver.js"></script><script src="jcwout.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6B3423">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>JCMS · Substitutes</title>
+<style>
+:root{--bg:#FBF3F1;--surface:#fff;--ink:#2B1912;--muted:#7C6159;--line:#E2C0B8;--accent:#6B3423;--on-accent:#fff;--present:#12805C;--present-bg:#E6F4EE;--absent:#D92D20;--absent-bg:#FDECEA;--leave:#B7791F;--leave-bg:#FFF4DB}
+@media(prefers-color-scheme:dark){:root{--bg:#1A110F;--surface:#271915;--ink:#F7E9E5;--muted:#C9A99F;--line:#4B3029;--accent:#E7B7AE;--on-accent:#2A1712;--present:#3CC38A;--present-bg:#12302A;--absent:#F26B60;--absent-bg:#3A1C1F;--leave:#E8B04A;--leave-bg:#3A2F14}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--accent);color:var(--on-accent);padding:12px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}header small{display:block;font-size:12px;font-weight:400;opacity:.85}
+header a{color:inherit;border:1.5px solid currentColor;border-radius:999px;padding:5px 12px;text-decoration:none;font-weight:700;font-size:13px}
+main{max-width:720px;margin:0 auto;padding:12px}
+.card{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.muted{color:var(--muted);font-size:13px}
+.btn{height:42px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;padding:0 14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.small{height:36px;font-size:13px;padding:0 11px}.btn.danger{border-color:var(--absent);color:var(--absent)}.btn:disabled{opacity:.4}
+.crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1}.tabs .on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+input[type=date],select{height:42px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;padding:0 10px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--leave-bg);color:var(--leave)}
+.per{border-top:1px solid var(--line);padding:8px 0}
+.fr{display:inline-block;margin:3px 5px 3px 0;padding:6px 12px;border-radius:99px;border:1.5px solid var(--present);background:var(--present-bg);color:var(--present);font:inherit;font-size:13.5px;font-weight:700}
+.got{color:var(--present);font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px}
+dialog{border:none;border-radius:18px;padding:0;background:var(--surface);color:var(--ink);width:min(420px,94vw)}dialog::backdrop{background:rgba(26,12,8,.55)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-weight:650;z-index:9;max-width:90vw}
+</style>
+</head>
+<body>
+<header><h1>Substitutes<small id="hs"></small></h1><a href="./">Home</a></header>
+<main id="m"></main>
+<script src="jcwkit.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), esc = JCW.esc;
+const lsg = (k, d) => { try{ const v = localStorage.getItem('csa2_' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } };
+const ME = String(lsg('user', '')).toLowerCase();
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+const fmtD = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day:'numeric', month:'short' });
+const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const shiftDay = (d, n) => { const x = new Date(d + 'T12:00'); do x.setDate(x.getDate() + n); while(x.getDay() === 0); return iso(x); };
+const toast = t => { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2600); };
+let day = (() => { const t = new Date(); if(t.getDay() === 0) t.setDate(t.getDate() - 1); return iso(t); })();
+let tab = 'abs', R = null, REC = null, mon = day.slice(0, 7), busy = false, err = '';
+const months = () => { const d = new Date(), o = []; for(let i = 0; i < 12; i++) o.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7)); return o; };
+const monName = m => new Date(m + '-15T12:00').toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+
+async function loadAbs(){
+  busy = true; err = ''; draw();
+  try{ R = await JCW.api({ action:'tat_hod_subs', date:day }, 90000); }catch(e){ err = e.message; R = null; }
+  busy = false; draw();
+}
+async function loadRec(){
+  busy = true; err = ''; draw();
+  const last = new Date(Number(mon.slice(0, 4)), Number(mon.slice(5)), 0).getDate();
+  try{ REC = await JCW.api({ action:'tat_hod_record', from:mon + '-01', to:mon + '-' + String(last).padStart(2, '0') }, 90000); }catch(e){ err = e.message; REC = null; }
+  busy = false; draw();
+}
+const reload = () => tab === 'abs' ? loadAbs() : loadRec();
+
+function absHtml(){
+  if(busy) return '<div class="card muted">Loading…</div>';
+  if(err) return `<div class="card" style="color:var(--absent)">${esc(err)}</div>`;
+  if(!R) return '';
+  if(R.sunday) return '<div class="card muted">Sunday: no classes.</div>';
+  const who = R.scope === 'all' ? 'the college' : R.scope;
+  if(!R.items.length) return `<div class="card muted">Nobody of ${esc(who)} is marked Absent or on Leave on ${esc(nice(day))}. The teacher attendance may not be marked yet.</div>`;
+  return R.items.map((it, i) => `<div class="card"><b>${esc(it.name)}</b> <span class="tag">${it.kind === 'L' ? 'Leave' : 'Absent'}</span>${it.dept ? ` <span class="muted">${esc(it.dept)}</span>` : ''}` +
+    (it.periods.length ? it.periods.map((pp, j) => {
+      const got = (R.assigned || []).find(a => norm(a.absent) === norm(it.name) && String(a.p) === String(pp.p) && a.cls === pp.cls);
+      const fr = (R.free[pp.p] || []).filter(f => !it.dept || f.d === it.dept).sort((a, b) => (a.l - b.l) || a.n.localeCompare(b.n));
+      return `<div class="per"><b>Period ${esc(pp.p)}</b> · ${esc(pp.cls)} · ${esc(pp.sub)}${pp.room ? ' · Room ' + esc(pp.room) : ''}<br>` +
+        (got ? `<span class="got">✓ ${esc(got.teacher)} takes this class</span>${R.canAssign ? ` <button class="btn small danger" data-rm="${esc(got.id)}">Remove</button>` : ''}`
+          : fr.length ? fr.slice(0, 8).map(f => R.canAssign ? `<button class="fr" data-as="${i}|${j}|${esc(f.n)}" title="${f.l} period(s) that day">${esc(f.n)}</button>` : `<span class="fr">${esc(f.n)}</span>`).join('') + (fr.length > 8 ? ` <span class="muted">+${fr.length - 8} more</span>` : '')
+          : `<span class="muted">Nobody is free in ${esc(it.dept || 'the college')}.</span>`) + '</div>';
+    }).join('') : '<div class="per muted">No classes on the timetable this day.</div>') + '</div>').join('') +
+    '<div class="muted" style="padding:0 4px">Tap a free teacher to give her the class. It is saved in the substitution record.</div>';
+}
+function recHtml(){
+  if(busy) return '<div class="card muted">Loading…</div>';
+  if(err) return `<div class="card" style="color:var(--absent)">${esc(err)}</div>`;
+  if(!REC) return '';
+  const sum = REC.summary.length ? `<table><tr><th>Teacher</th><th>Department</th><th>Periods</th></tr>${REC.summary.map(s => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.dept)}</td><td><b>${s.n}</b></td></tr>`).join('')}</table>` : '<div class="muted">No substitution this month.</div>';
+  const list = REC.rows.length ? `<table><tr><th>Date</th><th>P</th><th>Class</th><th>For</th><th>Substitute</th><th></th></tr>${REC.rows.map(x => `<tr><td>${esc(fmtD(x.date))}</td><td>${esc(x.p)}</td><td>${esc(x.cls)}${x.sub ? '<br><span class="muted">' + esc(x.sub) + '</span>' : ''}</td><td>${esc(x.absent)}</td><td>${esc(x.teacher)}</td><td><button class="btn small danger" data-rm="${esc(x.id)}">×</button></td></tr>`).join('')}</table>` : '';
+  return `<div class="card"><b>Periods taken by each teacher</b><div class="muted" style="margin-bottom:6px">${esc(monName(mon))} · ${REC.scope === 'all' ? 'whole college' : esc(REC.scope)}</div>${sum}
+    ${REC.rows.length ? '<div class="crow" style="margin-top:10px"><button class="btn primary" id="pdfR">Download PDF</button></div>' : ''}</div>${list ? `<div class="card"><b>Every substitution</b>${list}</div>` : ''}`;
+}
+function draw(){
+  if(!ME){ $('#m').innerHTML = '<div class="card muted">Sign in to the attendance app first, then come back here.</div>'; return; }
+  $('#hs').textContent = tab === 'abs' ? nice(day) : monName(mon);
+  $('#m').innerHTML = `<div class="tabs"><button class="btn ${tab === 'abs' ? 'on' : ''}" data-tab="abs">Absent teachers</button><button class="btn ${tab === 'rec' ? 'on' : ''}" data-tab="rec">Record</button></div>` +
+    (tab === 'abs' ? `<div class="crow" style="margin-bottom:10px"><button class="btn small" id="pv" aria-label="Previous day">‹</button><input type="date" id="dt" value="${day}" max="${iso(new Date(Date.now() + 864e5))}"><button class="btn small" id="nx" aria-label="Next day">›</button></div>${absHtml()}`
+      : `<div class="crow" style="margin-bottom:10px"><select id="mn">${months().map(m => `<option value="${m}" ${m === mon ? 'selected' : ''}>${esc(monName(m))}</option>`).join('')}</select></div>${recHtml()}`);
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; err = ''; reload(); });
+  const dt = $('#dt'); if(dt){ dt.onchange = () => { if(dt.value){ day = dt.value; loadAbs(); } }; $('#pv').onclick = () => { day = shiftDay(day, -1); loadAbs(); }; $('#nx').onclick = () => { day = shiftDay(day, 1); loadAbs(); }; }
+  const mn = $('#mn'); if(mn) mn.onchange = () => { mon = mn.value; loadRec(); };
+  document.querySelectorAll('[data-as]').forEach(b => b.onclick = () => assign(b.dataset.as));
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => remove(b.dataset.rm));
+  const pr = $('#pdfR'); if(pr) pr.onclick = pdf;
+}
+async function assign(k){
+  const [i, j, name] = k.split('|'), it = R.items[Number(i)], pp = it.periods[Number(j)];
+  if(!navigator.onLine) return toast('This needs internet.');
+  if(!confirm('Give ' + name + ' the class ' + pp.cls + ' (period ' + pp.p + ') of ' + it.name + ' on ' + nice(day) + '?')) return;
+  const rec = { id:'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date:day, sh:pp.sh === 'E' ? 'E' : 'M', p:pp.p, cls:pp.cls, sub:pp.sub, absent:it.name, teacher:name, note:'' };
+  try{ await JCW.api({ action:'sub_save', rec }, 90000); toast(name + ' takes ' + pp.cls + ' in period ' + pp.p + '.'); await loadAbs(); }
+  catch(e){ toast(e.message === 'NOT_ALLOWED' ? 'Only the HOD, Principal or admin can assign.' : e.message); }
+}
+async function remove(id){
+  if(!navigator.onLine) return toast('This needs internet.');
+  if(!confirm('Remove this substitution from the record?')) return;
+  try{ await JCW.api({ action:'sub_delete', id }, 90000); toast('Removed.'); await reload(); }catch(e){ toast(e.message); }
+}
+async function pdf(){
+  try{
+    await JCW.libs(); const doc = JCW.newDoc('portrait');
+    const Y = JCW.heading(doc, JCW.TOP, 'Substitutions ' + monName(mon), (REC.scope === 'all' ? 'Whole college' : REC.scope + ' department') + ' · periods taken in place of absent teachers');
+    const Y2 = JCW.table(doc, { startY:Y, head:[['#', 'Teacher', 'Department', 'Periods']], body:REC.summary.map((s, i) => [i + 1, s.name, s.dept, s.n]), styles:{ fontSize:9, cellPadding:1.6 }, columnStyles:{ 0:{ cellWidth:9 }, 3:{ halign:'center', cellWidth:20 } } });
+    JCW.table(doc, { startY:(doc.lastAutoTable ? doc.lastAutoTable.finalY : Y) + 8, head:[['Date', 'Period', 'Class', 'Subject', 'Absent teacher', 'Substitute']], body:REC.rows.map(x => [fmtD(x.date), x.p, x.cls, x.sub, x.absent, x.teacher]), styles:{ fontSize:8, cellPadding:1.3 } });
+    JCW.finalize(doc); JCW.offer(doc.output('blob'), 'Substitutions ' + monName(mon) + '.pdf', 'Substitutions ' + monName(mon));
+  }catch(e){ toast(e.message); }
+}
+draw(); if(ME) loadAbs();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

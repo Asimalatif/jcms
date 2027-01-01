@@ -459,25 +459,44 @@ function subsBtn(){
   const n = absentNow().length;
   return n ? `<div class="card" style="padding:8px 12px"><button class="btn small" style="width:100%" data-subs>Find substitutes · ${n} absent</button></div>` : '';
 }
+let SUBR = null;
 async function openSubs(){
-  const dlg = $('#dlg'), A = absentNow(), names = A.map(p => p.name), d = S.day, R = recordsOf(S.month);
+  const dlg = $('#dlg'), A = absentNow(), names = A.map(p => p.name), d = S.day;
   $('#dlgBody').innerHTML = `<h2>Substitutes</h2><div class="meta">${esc(nice(d))}</div><div id="sbBody" class="muted">Loading…</div><div class="acts"><button class="btn small grow" id="sbX">Close</button></div>`;
-  dlg.showModal(); $('#sbX').onclick = () => dlg.close();
+  if(!dlg.open) dlg.showModal(); $('#sbX').onclick = () => dlg.close();
   if(!navigator.onLine){ $('#sbBody').textContent = 'This needs internet.'; return; }
-  try{
-    const r = await JCW.api({ action:'tat_subs', date:d, names }, 90000), box = $('#sbBody'); if(!box) return;
-    if(r.sunday){ box.textContent = 'Sunday: no classes.'; return; }
-    const who = {}; teachers().forEach(p => { who[norm(p.name)] = p; });
-    box.className = ''; box.innerHTML = r.items.map(it => {
-      const me = who[norm(it.name)] || {}, lv = leaveFor(it.name, d);
-      return `<div class="sbx"><b>${esc(it.name)}</b> <span class="rtag">${lv ? esc(lv.ty) : 'Absent'}</span>` + (it.periods.length ? it.periods.map(pp => {
-        const fr = (r.free[pp.p] || []).filter(f => { const x = who[norm(f.n)]; return x && (!me.dept || x.dept === me.dept) && !['A', 'L'].includes(eff(x, d, R)); })
-          .sort((a, b) => (a.l - b.l) || a.n.localeCompare(b.n));
-        return `<div style="margin-top:6px"><b>Period ${esc(pp.p)}</b> · ${esc(pp.cls)} · ${esc(pp.sub)}${pp.room ? ' · Room ' + esc(pp.room) : ''}<br>`
-          + (fr.length ? fr.slice(0, 6).map(f => `<span class="fr" title="${f.l} period(s) today">${esc(f.n)}</span>`).join('') + (fr.length > 6 ? ` <span class="muted">+${fr.length - 6} more</span>` : '') : '<span class="muted">Nobody is free in ' + esc(me.dept || 'the college') + '.</span>') + '</div>';
-      }).join('') : '<div class="muted">No classes on the timetable this day.</div>') + '</div>';
-    }).join('') + '<div class="muted" style="margin-top:8px">Free teachers of the same department, lightest day first.</div>';
-  }catch(e){ const box = $('#sbBody'); if(box) box.textContent = e.message; }
+  try{ SUBR = await JCW.api({ action:'tat_subs', date:d, names }, 90000); subsDraw(); }
+  catch(e){ const box = $('#sbBody'); if(box) box.textContent = e.message; }
+}
+function subsDraw(){
+  const box = $('#sbBody'), r = SUBR, d = S.day, R = recordsOf(S.month); if(!box || !r) return;
+  if(r.sunday){ box.textContent = 'Sunday: no classes.'; return; }
+  const who = {}; teachers().forEach(p => { who[norm(p.name)] = p; });
+  box.className = ''; box.innerHTML = r.items.map((it, i) => {
+    const lv = leaveFor(it.name, d);
+    return `<div class="sbx"><b>${esc(it.name)}</b> <span class="rtag">${lv ? esc(lv.ty) : 'Absent'}</span>` + (it.periods.length ? it.periods.map((pp, j) => {
+      const got = (r.assigned || []).find(a => norm(a.absent) === norm(it.name) && String(a.p) === String(pp.p) && a.cls === pp.cls);
+      const fr = (r.free[pp.p] || []).filter(f => { const x = who[norm(f.n)]; return x && (!it.dept || x.dept === it.dept) && !['A', 'L'].includes(eff(x, d, R)); })
+        .sort((a, b) => (a.l - b.l) || a.n.localeCompare(b.n));
+      return `<div style="margin-top:6px"><b>Period ${esc(pp.p)}</b> · ${esc(pp.cls)} · ${esc(pp.sub)}${pp.room ? ' · Room ' + esc(pp.room) : ''}<br>`
+        + (got ? `<b style="color:var(--present)">✓ ${esc(got.teacher)} takes this class</b>${r.canAssign ? ` <button class="btn small danger" data-sbrm="${esc(got.id)}">Remove</button>` : ''}`
+          : fr.length ? fr.slice(0, 6).map(f => r.canAssign ? `<button class="fr" style="border:1.5px solid var(--present);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer" data-sbas="${i}|${j}|${esc(f.n)}" title="${f.l} period(s) today">${esc(f.n)}</button>` : `<span class="fr" title="${f.l} period(s) today">${esc(f.n)}</span>`).join('') + (fr.length > 6 ? ` <span class="muted">+${fr.length - 6} more</span>` : '')
+          : '<span class="muted">Nobody is free in ' + esc(it.dept || 'the college') + '.</span>') + '</div>';
+    }).join('') : '<div class="muted">No classes on the timetable this day.</div>') + '</div>';
+  }).join('') + `<div class="muted" style="margin-top:8px">Free teachers of the same department, lightest day first.${r.canAssign ? ' Tap a name to give her the class; it is kept in the substitution record.' : ''}</div>`;
+  box.querySelectorAll('[data-sbas]').forEach(b => b.onclick = () => assignSub(b.dataset.sbas));
+  box.querySelectorAll('[data-sbrm]').forEach(b => b.onclick = () => removeSub(b.dataset.sbrm));
+}
+async function assignSub(k){
+  const [i, j, name] = k.split('|'), it = SUBR.items[Number(i)], pp = it.periods[Number(j)];
+  if(!confirm('Give ' + name + ' the class ' + pp.cls + ' (period ' + pp.p + ') of ' + it.name + ' on ' + nice(S.day) + '?')) return;
+  const rec = { id:'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date:S.day, sh:pp.sh === 'E' ? 'E' : 'M', p:pp.p, cls:pp.cls, sub:pp.sub, absent:it.name, teacher:name, note:'' };
+  try{ await JCW.api({ action:'sub_save', rec }, 90000); JCW.toast(name + ' takes ' + pp.cls + ' in period ' + pp.p + '.'); openSubs(); }
+  catch(e){ JCW.toast(e.message === 'NOT_ALLOWED' ? 'Only the HOD, Principal or admin can assign.' : e.message); }
+}
+async function removeSub(id){
+  if(!confirm('Remove this substitution from the record?')) return;
+  try{ await JCW.api({ action:'sub_delete', id }, 90000); openSubs(); }catch(e){ JCW.toast(e.message); }
 }
 
 /* ---------- check against the classes' own attendance ---------- */
