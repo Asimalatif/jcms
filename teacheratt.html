@@ -116,6 +116,11 @@ ul.list{list-style:none;margin:0;padding:0}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.small{height:40px;padding:0 14px;font-size:14px;border-radius:12px}.btn.danger{border-color:var(--absent);color:var(--absent)}
 .btn:disabled{opacity:.4}
+.rqi{border-top:1px solid var(--line);padding:8px 0;margin-top:8px;font-size:14px;word-break:break-word}
+.bd{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--leave-bg);color:var(--leave)}.bd.ok{background:var(--present-bg);color:var(--present)}.bd.no{background:var(--absent-bg);color:var(--absent)}.bd.x{background:var(--bb-bg);color:var(--bb)}
+.sbx{border-top:1px solid var(--line);padding:8px 0;font-size:14px}.sbx .fr{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:99px;background:var(--present-bg);color:var(--present);font-size:12.5px;font-weight:650}
+.xb{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.xb .btn{height:36px;font-size:13px;padding:0 12px}
+.nl .r{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.nl .r:first-of-type{border-top:0}
 .crow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .lv{border-left:5px solid var(--leave)}.lv.now{background:var(--leave-bg)}.lv.gone{opacity:.7;border-left-color:var(--none)}
 .lv b{font-size:15.5px}.lv .ty{display:inline-block;margin:3px 0;font-size:12px;font-weight:800;padding:2px 10px;border-radius:99px;background:var(--leave);color:#fff}
@@ -180,12 +185,13 @@ const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" str
 const IC = {
   home: ic('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>'), note: ic('<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/><path d="M8 9h8M8 13h4"/>'),
   cal: ic('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>'), plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  share: ic('<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>'),
   up: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
 };
 
 const S = { view: MINE ? 'cal' : ONLY ? 'leaves' : 'mark', ct:'', oy:String(new Date().getFullYear()), offs:lsg(K('offs'), {}), offAll:lsg(K('offall'), {}), oq:'', day:lastDay(), month:lastDay().slice(0, 7), months:[lastDay().slice(0, 7)], q:'', f:'all', dept:'', status:'', wq:'', lq:'', lf:'now',
-  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:(ONLY || MINE) ? lsg(K('can'), { mark:false }) : { mark:true }, err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false) };
+  people:lsg(K('people'), null), leaves:lsg(K('leaves'), []), hols:lsg(K('hols'), []), can:(ONLY || MINE) ? lsg(K('can'), { mark:false }) : { mark:true }, err:'', sending:false, loading:false, busy:false, hid:lsg(K('hid'), false), reqs:lsg(K('reqs'), []), subs:{}, cross:{}, xbusy:{} };
 let queue = lsg(K('queue'), {});                          /* 'date|teacher' -> mark waiting to be sent */
 let nq = lsg(K('nq'), {});                                /* date -> day note waiting to be sent */
 const waiting = () => Object.keys(queue).length + Object.keys(nq).length;
@@ -218,6 +224,7 @@ async function load(months){
     if(MINE){ r.teachers = [r.me]; r.others = []; r.can = { mark:false }; S.ct = r.me.name; }
     S.people = { teachers:r.teachers, others:r.others }; lss(K('people'), S.people);
     S.leaves = r.leaves || []; lss(K('leaves'), S.leaves);
+    S.reqs = r.reqs || []; lss(K('reqs'), S.reqs);
     S.hols = r.holidays || []; lss(K('hols'), S.hols);
     S.can = r.can || { mark:true }; lss(K('can'), S.can);
     (r.months || []).forEach(m => lss(K('m_' + m), { records:r.records.filter(x => x.d.startsWith(m)), notes:(r.notes || []).filter(x => x.d.startsWith(m)), wd:(r.wd || []).filter(x => x.startsWith(m)) }));
@@ -337,7 +344,9 @@ function numsHtml(){
 }
 
 /* ---------- screens ---------- */
-const VIEWS = () => MINE ? [['cal','My attendance']] : S.can.mark ? [['mark','Mark'], ['leaves','Leaves'], ['hol','Holidays'], ['reg','Register'], ['cal','Calendar'], ['offs','Offs'], ['who','Staff']] : [['leaves','Leaves'], ['hol','Holidays']];
+const pendReqs = () => (S.reqs || []).filter(x => x.st === 'Pending');
+const lvTab = () => 'Leaves' + (pendReqs().length ? ' (' + pendReqs().length + ')' : '');
+const VIEWS = () => MINE ? [['cal','My attendance']] : S.can.mark ? [['mark','Mark'], ['leaves', lvTab()], ['hol','Holidays'], ['reg','Register'], ['cal','Calendar'], ['offs','Offs'], ['who','Staff']] : [['leaves', lvTab()], ['hol','Holidays']];
 function heroHtml(){
   const v = S.view, opts = (arr, cur, f) => arr.map(x => `<option value="${esc(x)}" ${x === cur ? 'selected' : ''}>${esc(f ? f(x) : x)}</option>`).join('');
   const T = teachers(), u = k => [...new Set(T.map(p => p[k]).filter(Boolean))].sort();
@@ -348,7 +357,7 @@ function heroHtml(){
   let mark = '';
   if(v === 'mark' && S.people){
     const nm = numsHtml();
-    mark = `<div class="mrow"><div class="sched">${esc(nice(S.day))}</div><div class="ibtns"><button class="ib" id="noteBtn" aria-label="${noteFor(S.day) ? 'Edit note' : 'Add note'} for this date" title="Note for this date">${IC.note}</button><button class="ib" id="todayBtn" aria-label="Go to today" title="Go to today">${IC.cal}</button></div></div>
+    mark = `<div class="mrow"><div class="sched">${esc(nice(S.day))}</div><div class="ibtns"><button class="ib" id="noteBtn" aria-label="${noteFor(S.day) ? 'Edit note' : 'Add note'} for this date" title="Note for this date">${IC.note}</button><button class="ib" id="shareBtn" aria-label="Daily message for the Principal" title="Daily message for the Principal">${IC.share}</button><button class="ib" id="todayBtn" aria-label="Go to today" title="Go to today">${IC.cal}</button></div></div>
       <div class="strip" id="strip">${stripHtml()}</div><div class="prow"><div class="bar3" id="bar3">${nm.bar}</div><div class="nums" id="nums">${nm.nums}</div></div>`;
   }
   return `<div class="pcard">${picks}${tabs}${mark}</div>`;
@@ -373,7 +382,7 @@ function render(){
       <button class="mini" id="miniBar" aria-label="Show controls"><span class="mi"><span class="mt" id="miniTxt">${esc(miniText())}</span>${IC.down}</span></button>
       <div class="panel" id="hero">${heroHtml()}</div></div>
     <div class="wrap" id="body">${body}</div>`;
-  status(); wire(); centerStrip(); window.scrollTo(0, sy);
+  status(); wire(); centerStrip(); window.scrollTo(0, sy); loadCross();
 }
 function listHtml(){
   const R = recordsOf(S.month), all = filtered(), lock = !S.can.mark || !!holFor(S.day);
@@ -397,17 +406,165 @@ function chipsHtml(){
 function noteLine(){ const h = holFor(S.day); if(h) return `<div class="sline note">Holiday: ${esc(h.n)} (${esc(fmtD(h.f))} – ${esc(fmtD(h.to))}). Nobody is marked on these dates.</div>`; const n = noteFor(S.day); return n ? `<div class="sline note" data-act="note">Note for this date: ${esc(n)} · tap to change</div>` : ''; }
 function markHtml(){
   const c = S.err ? `<div class="sline err">${esc(S.err)}</div>` : '';
-  return `${c}<div id="sl">${noteLine()}</div><input id="sq" class="sq" type="search" placeholder="Search teacher" autocomplete="off" value="${esc(S.q)}">
+  return `${c}<div id="sl">${noteLine()}</div><div id="xc">${crossHtml()}</div><div id="sb">${subsBtn()}</div><input id="sq" class="sq" type="search" placeholder="Search teacher" autocomplete="off" value="${esc(S.q)}">
     <div class="fl" id="fl">${chipsHtml()}</div>
     <div class="allrow"><div class="lbl">Mark all unmarked</div><div class="g">${BTNS.map(b => `<label class="ck ${b[2]}">${b[1]}<input type="checkbox" data-all="${b[0]}" aria-label="Mark all unmarked as ${NAMES[b[0]]}"></label>`).join('')}</div></div>
     <div id="lw">${listHtml()}</div>`;
 }
 function refreshMark(){                                    /* after a tap: no full redraw, the scroll place stays */
   const y = window.scrollY, nm = numsHtml();
-  $('#lw').innerHTML = listHtml(); $('#fl').innerHTML = chipsHtml(); $('#sl').innerHTML = noteLine();
+  $('#lw').innerHTML = listHtml(); $('#fl').innerHTML = chipsHtml(); $('#sl').innerHTML = noteLine(); { const a = $('#xc'), b = $('#sb'); if(a) a.innerHTML = crossHtml(); if(b) b.innerHTML = subsBtn(); }
   $('#bar3').innerHTML = nm.bar; $('#nums').innerHTML = nm.nums; $('#miniTxt').textContent = miniText();
   const s = $('#strip'), x = s.scrollLeft; s.innerHTML = stripHtml(); s.scrollLeft = x;
-  wireList(); window.scrollTo(0, y); status();
+  wireList(); window.scrollTo(0, y); status(); loadCross();
+}
+
+/* ---------- daily message for the Principal ---------- */
+function dayText(){
+  const R = recordsOf(S.month), by = { P:[], A:[], L:[], LT:[], OD:[], N:[] };
+  teachers().forEach(p => { by[eff(p, S.day, R) || 'N'].push(p); });
+  const grp = (arr, f) => { const g = {}; arr.forEach(p => { const d = p.dept || 'Other'; (g[d] = g[d] || []).push(f ? f(p) : p.name); }); return Object.keys(g).sort().map(d => d + ': ' + g[d].join(', ')).join('\n'); };
+  const hol = holFor(S.day), tot = teachers().length;
+  let t = '*Teacher attendance*\n' + nice(S.day) + '\n';
+  if(hol) return t + 'College closed: ' + hol.n + '.';
+  const pres = by.P.length + by.LT.length + by.OD.length;
+  t += '\nTotal teachers: ' + tot + '\nPresent: ' + pres + (by.LT.length || by.OD.length ? ' (late ' + by.LT.length + ', on duty ' + by.OD.length + ')' : '') + '\nAbsent: ' + by.A.length + '\nOn leave: ' + by.L.length + '\nNot marked: ' + by.N.length + '\n';
+  if(by.A.length) t += '\n*Absent*\n' + grp(by.A) + '\n';
+  if(by.L.length) t += '\n*On leave*\n' + grp(by.L, p => { const l = leaveFor(p.name, S.day); return p.name + (l ? ' (' + l.ty + ')' : ''); }) + '\n';
+  if(by.N.length) t += '\n*Not marked yet*\n' + grp(by.N) + '\n';
+  return t.trim();
+}
+function openShare(){
+  const dlg = $('#dlg'), txt = dayText();
+  $('#dlgBody').innerHTML = `<h2>Message for the Principal</h2><div class="meta">Today's count and names. You can change the words before sending.</div>
+    <textarea id="shTxt" style="min-height:240px">${esc(txt)}</textarea>
+    <div class="acts"><button class="btn small primary grow" id="shCopy">Copy</button><button class="btn small grow" id="shWa">WhatsApp</button><button class="btn small" id="shX">Close</button></div>`;
+  dlg.showModal();
+  $('#shX').onclick = () => dlg.close();
+  $('#shCopy').onclick = async () => {
+    const ta = $('#shTxt');
+    try{ await navigator.clipboard.writeText(ta.value); }catch(e){ ta.select(); try{ document.execCommand('copy'); }catch(_){} }
+    JCW.toast('Copied.');
+  };
+  $('#shWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent($('#shTxt').value), '_blank');
+}
+
+/* ---------- absent teachers: who is free to take the classes ---------- */
+function absentNow(){
+  if(!S.can.mark || MINE || ONLY || holFor(S.day)) return [];
+  const R = recordsOf(S.month);
+  return teachers().filter(p => { const m = eff(p, S.day, R); return m === 'A' || m === 'L'; });
+}
+function subsBtn(){
+  const n = absentNow().length;
+  return n ? `<div class="card" style="padding:8px 12px"><button class="btn small" style="width:100%" data-subs>Find substitutes · ${n} absent</button></div>` : '';
+}
+async function openSubs(){
+  const dlg = $('#dlg'), A = absentNow(), names = A.map(p => p.name), d = S.day, R = recordsOf(S.month);
+  $('#dlgBody').innerHTML = `<h2>Substitutes</h2><div class="meta">${esc(nice(d))}</div><div id="sbBody" class="muted">Loading…</div><div class="acts"><button class="btn small grow" id="sbX">Close</button></div>`;
+  dlg.showModal(); $('#sbX').onclick = () => dlg.close();
+  if(!navigator.onLine){ $('#sbBody').textContent = 'This needs internet.'; return; }
+  try{
+    const r = await JCW.api({ action:'tat_subs', date:d, names }, 90000), box = $('#sbBody'); if(!box) return;
+    if(r.sunday){ box.textContent = 'Sunday: no classes.'; return; }
+    const who = {}; teachers().forEach(p => { who[norm(p.name)] = p; });
+    box.className = ''; box.innerHTML = r.items.map(it => {
+      const me = who[norm(it.name)] || {}, lv = leaveFor(it.name, d);
+      return `<div class="sbx"><b>${esc(it.name)}</b> <span class="rtag">${lv ? esc(lv.ty) : 'Absent'}</span>` + (it.periods.length ? it.periods.map(pp => {
+        const fr = (r.free[pp.p] || []).filter(f => { const x = who[norm(f.n)]; return x && !['A', 'L'].includes(eff(x, d, R)); })
+          .sort((a, b) => ((b.d === me.dept) - (a.d === me.dept)) || (a.l - b.l) || a.n.localeCompare(b.n));
+        return `<div style="margin-top:6px"><b>Period ${esc(pp.p)}</b> · ${esc(pp.cls)} · ${esc(pp.sub)}${pp.room ? ' · Room ' + esc(pp.room) : ''}<br>`
+          + (fr.length ? fr.slice(0, 6).map(f => `<span class="fr" title="${f.l} period(s) today">${esc(f.n)}</span>`).join('') + (fr.length > 6 ? ` <span class="muted">+${fr.length - 6} more</span>` : '') : '<span class="muted">Nobody is free.</span>') + '</div>';
+      }).join('') : '<div class="muted">No classes on the timetable this day.</div>') + '</div>';
+    }).join('') + '<div class="muted" style="margin-top:8px">Free teachers: same department first, then the lightest day.</div>';
+  }catch(e){ const box = $('#sbBody'); if(box) box.textContent = e.message; }
+}
+
+/* ---------- check against the classes' own attendance ---------- */
+function crossHtml(){
+  if(S.view !== 'mark' || !S.can.mark || MINE || ONLY || holFor(S.day)) return '';
+  const x = S.cross[S.day]; if(!x || !x.supported) return '';
+  const R = recordsOf(S.month), un = [], no = [];
+  teachers().forEach(p => {
+    const v = x.r[p.name]; if(!v) return; const m = eff(p, S.day, R);
+    if(!m && v[1] > 0) un.push(p.name); else if(PRESENT[m] && v[0] > 0 && v[1] === 0) no.push(p.name);
+  });
+  return (un.length ? `<div class="sline note xb" style="cursor:default"><span style="flex:1">Class attendance taken, teacher not marked (${un.length}): ${esc(un.join(', '))}</span><button class="btn small primary" data-xmark>Mark them Present</button></div>` : '')
+    + (no.length ? `<div class="sline" style="cursor:default">Marked present, but no class attendance yet (${no.length}): ${esc(no.join(', '))}</div>` : '');
+}
+function crossNames(){
+  const x = S.cross[S.day]; if(!x || !x.supported) return [];
+  const R = recordsOf(S.month);
+  return teachers().filter(p => x.r[p.name] && x.r[p.name][1] > 0 && !eff(p, S.day, R)).map(p => p.name);
+}
+function markCross(){
+  const L = crossNames(); if(!L.length || holFor(S.day)) return;
+  L.forEach(n => put(n, 'P', ''));
+  refreshMark(); later(); JCW.toast(L.length + ' marked Present.');
+}
+async function loadCross(){
+  const d = S.day, from = iso(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
+  if(S.view !== 'mark' || !S.can.mark || MINE || ONLY || !ME || !navigator.onLine || d > today() || d < from || holFor(d) || S.xbusy[d]) return;
+  const c = S.cross[d]; if(c && Date.now() - c.t < 12e4) return;
+  S.xbusy[d] = 1;
+  try{ const r = await JCW.api({ action:'tat_cross', date:d }, 60000); S.cross[d] = { t:Date.now(), supported:!!r.supported, r:r.r || {} }; }
+  catch(e){ S.cross[d] = { t:Date.now(), supported:false, r:{} }; }
+  delete S.xbusy[d];
+  if(S.day === d && S.view === 'mark'){ const e = $('#xc'); if(e) e.innerHTML = crossHtml(); }
+}
+
+/* ---------- leave requests ---------- */
+const reqDays = x => workDays(x.f, x.to);
+function reqMineHtml(){
+  const L = (S.reqs || []).slice(0, 6), badge = { Pending:'', Approved:'ok', Rejected:'no', Cancelled:'x' };
+  return `<div class="card"><div class="crow"><button class="btn primary" id="rqNew" style="flex:1">Request leave</button></div>
+    <div class="muted" style="margin-top:8px">The leave in-charge approves or rejects it. Once approved it shows as Leave in your calendar.${navigator.onLine ? '' : ' Sending needs internet.'}</div>
+    ${L.map(x => `<div class="rqi"><b>${esc(x.ty)}</b> <span class="bd ${badge[x.st] || ''}">${esc(x.st)}</span><div>${esc(fmtD(x.f))} – ${esc(fmtD(x.to))} · ${reqDays(x)} working days</div>${x.n ? `<div class="muted">${esc(x.n)}</div>` : ''}${x.st === 'Rejected' && x.why ? `<div class="muted">Reason: ${esc(x.why)}</div>` : ''}${x.st === 'Pending' ? `<div class="crow" style="margin-top:6px"><button class="btn small danger" data-rqcancel="${esc(x.id)}">Cancel request</button></div>` : ''}</div>`).join('')}</div>`;
+}
+function reqInHtml(){
+  const L = pendReqs(); if(!L.length) return '';
+  return `<div class="card"><b>Leave requests (${L.length})</b>${L.map(x => `<div class="rqi"><b>${esc(x.t)}</b> · ${esc(x.ty)}<div>${esc(fmtD(x.f))} – ${esc(fmtD(x.to))} · ${reqDays(x)} working days</div>${x.n ? `<div class="muted">${esc(x.n)}</div>` : ''}<div class="muted">Asked on ${esc(fmtD(x.on))}</div>
+    <div class="crow" style="margin-top:6px"><button class="btn small primary" data-rqok="${esc(x.id)}">Approve</button><button class="btn small danger" data-rqno="${esc(x.id)}">Reject</button></div></div>`).join('')}</div>`;
+}
+function openReq(){
+  const dlg = $('#dlg');
+  $('#dlgBody').innerHTML = `<h2>Request leave</h2><div class="meta">Sundays are skipped. The leave in-charge will approve or reject it.</div>
+    <label for="rqTy">Type of leave</label><select id="rqTy">${LEAVES.map(x => `<option>${esc(x)}</option>`).join('')}</select>
+    <label for="rqF">First day</label><input id="rqF" type="date" value="${esc(today())}">
+    <label for="rqTo">Last day</label><input id="rqTo" type="date" value="${esc(today())}">
+    <label for="rqN">Note (optional)</label><textarea id="rqN" maxlength="200" placeholder="Reason, if you wish"></textarea>
+    <div class="err" id="rqErr" role="alert"></div>
+    <div class="acts"><button class="btn small primary grow" id="rqSend">Send request</button><button class="btn small grow" id="rqX">Cancel</button></div>`;
+  dlg.showModal();
+  $('#rqF').onchange = () => { if(!$('#rqTo').value || $('#rqTo').value < $('#rqF').value) $('#rqTo').value = $('#rqF').value; };
+  $('#rqX').onclick = () => dlg.close();
+  $('#rqSend').onclick = async () => {
+    const b = $('#rqSend'), err = $('#rqErr'); err.textContent = '';
+    if(!navigator.onLine){ err.textContent = 'This needs internet.'; return; }
+    b.disabled = true; b.textContent = 'Sending…';
+    try{
+      const r = await JCW.api({ action:'tat_req_save', type:$('#rqTy').value, from:$('#rqF').value, to:$('#rqTo').value, note:$('#rqN').value.trim() }, 90000);
+      S.reqs = r.reqs || []; lss(K('reqs'), S.reqs); dlg.close(); render(); JCW.toast('Request sent.');
+    }catch(e){ err.textContent = e.message; b.disabled = false; b.textContent = 'Send request'; }
+  };
+}
+async function cancelReq(id){
+  if(!navigator.onLine) return JCW.toast('Cancelling needs internet.');
+  if(!confirm('Cancel this leave request?')) return;
+  try{ const r = await JCW.api({ action:'tat_req_cancel', id }, 90000); S.reqs = r.reqs || []; lss(K('reqs'), S.reqs); render(); JCW.toast('Request cancelled.'); }
+  catch(e){ JCW.toast(e.message); }
+}
+async function decideReq(id, approve){
+  const x = (S.reqs || []).find(q => q.id === id); if(!x) return;
+  if(!navigator.onLine) return JCW.toast('This needs internet.');
+  let reason = '';
+  if(approve){ if(!confirm('Approve ' + x.ty + ' for ' + x.t + ' (' + fmtD(x.f) + ' – ' + fmtD(x.to) + ')?\nThe dates will show as Leave.')) return; }
+  else{ const w = prompt('Why is the request of ' + x.t + ' rejected? (she will see this)', ''); if(w === null) return; reason = w.trim(); }
+  try{
+    const r = await JCW.api({ action:ONLY ? 'tal_req_decide' : 'tat_req_decide', id, approve, reason }, 90000);
+    if(r.leaves){ S.leaves = r.leaves; lss(K('leaves'), S.leaves); }
+    S.reqs = r.reqs || []; lss(K('reqs'), S.reqs); render(); JCW.toast(approve ? 'Approved. The leave is added.' : 'Request rejected.');
+  }catch(e){ JCW.toast(e.message); }
 }
 
 /* leaves */
@@ -417,6 +574,7 @@ function leavesHtml(){
   const L = S.leaves.filter(l => (S.lf === 'all' || (S.lf === 'now' ? l.to >= t : l.to < t)) && (!q || (l.t + ' ' + l.ty).toLowerCase().includes(q))).sort((a, b) => S.lf === 'past' ? b.f.localeCompare(a.f) : a.f.localeCompare(b.f));
   return `<div class="card"><div class="crow"><button class="btn primary" id="lvAdd" style="flex:1">+ Add leave</button></div>
     <div class="muted" style="margin-top:8px">Every date from the first to the last day (Sundays excluded) shows as Leave in the attendance and the registers.${navigator.onLine ? '' : ' Adding or changing a leave needs internet.'}</div></div>
+    ${reqInHtml()}
     <input id="lq" class="sq" type="search" placeholder="Search teacher or type of leave" value="${esc(S.lq)}">
     <div class="fl">${[['now', 'Current & upcoming'], ['past', 'Past'], ['all', 'All']].map(x => `<button class="chip big ${S.lf === x[0] ? 'on' : ''}" data-lf="${x[0]}">${x[1]}</button>`).join('')}</div>
     ${L.map(l => { const st = leaveState(l); return `<div class="card lv ${st}"><b>${esc(l.t)}</b><br><span class="ty">${esc(l.ty)}</span>
@@ -557,7 +715,7 @@ function calHtml(){
   let h = `<div class="card"><div class="muted">${MINE ? 'Tap one month, several, or All months.' : 'Type a teacher\'s name, then tap one month, several, or All months.'}</div>${monthPick()}${pick}
     ${S.ct ? `<div class="crow"><button class="btn primary" type="button" id="pdfc">Calendar PDF</button></div>` : ''}
     ${missing.length ? `<div class="sline note" style="margin:8px 0 0">Not on this phone yet: ${esc(missing.map(shortMonth).join(', '))}. ${navigator.onLine ? 'Loading…' : 'Connect to the internet.'}</div>` : ''}</div>`;
-  if(MINE) h = `<div class="card"><div class="muted">Year</div><div style="margin-top:4px">${offsChips()}</div></div>` + offsCard(S.offs[S.oy]) + h;
+  if(MINE) h = reqMineHtml() + `<div class="card"><div class="muted">Year</div><div style="margin-top:4px">${offsChips()}</div></div>` + offsCard(S.offs[S.oy]) + h;
   if(!S.ct) return h + '<div class="note0">Search a teacher above to see her calendar.</div>';
   const oa = !MINE && S.offAll[S.oy], orow = oa && oa.rows.find(r => norm(r.name) === norm(S.ct));
   if(orow) h += offsCard(Object.assign({ year:oa.year, allowed:oa.allowed }, orow));
@@ -644,6 +802,8 @@ function offsHtml(){
     ${o ? '<div class="crow"><button class="btn primary" type="button" id="pdfo">Offs PDF</button></div>' : ''}</div>`;
   if(!o) return h + `<div class="note0">${S.err ? esc(S.err) : navigator.onLine ? 'Loading…' : 'Connect to the internet once to load this.'}</div>`;
   const rows = o.rows.filter(r => !q || norm(r.name + ' ' + r.dept).includes(q));
+  const near = o.rows.filter(r => r.used >= o.allowed - 2).sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+  h += `<div class="card nl"><b>Near the limit (${near.length})</b><div class="muted">${o.allowed - 2} or more of ${o.allowed} offs used</div>${near.map(r => `<div class="r"><span><b>${esc(r.name)}</b>${r.dept ? ' · ' + esc(r.dept) : ''}</span><span style="white-space:nowrap;font-weight:700;color:${r.used > o.allowed ? 'var(--absent)' : 'var(--leave)'}">${r.used} of ${o.allowed} · ${r.used > o.allowed ? 'over by ' + (r.used - o.allowed) : (o.allowed - r.used) + ' left'}</span></div>`).join('') || '<div class="muted" style="margin-top:6px">Nobody is close to the limit.</div>'}</div>`;
   return h + `<div class="card tbl"><table class="rep"><thead><tr><th>#</th><th>Teacher</th><th>Department</th><th>Availed</th><th>Left</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="l">${esc(r.name)}</td><td>${esc(r.dept)}</td><td><b style="color:${r.used > o.allowed ? '#c00' : r.used === o.allowed ? '#b36b00' : 'inherit'}">${r.used}</b></td><td>${r.left}</td></tr>`).join('')}</tbody></table></div>
     <div class="muted" style="margin:4px 4px 12px">Absent days and days marked Leave by the admin. Entered leaves (medical, maternity …), Sundays and holidays are not counted. Casual leaves are for permanent faculty only, so visiting staff are not listed. Only teachers in "Who is counted" are listed.</div>`;
 }
@@ -927,6 +1087,13 @@ function wire(){
   if(strip) strip.onclick = e => { const b = e.target.closest('[data-day]'); if(!b || b.disabled) return; if(b.dataset.why){ JCW.toast(nice(b.dataset.day) + ' is closed: ' + b.dataset.why + '. Attendance is not marked on this day.'); return; } setDay(b.dataset.day); };
   on('todayBtn', 'onclick', () => { S.month = lastDay().slice(0, 7); S.day = lastDay(); load([S.month]); });
   on('noteBtn', 'onclick', openNote);
+  on('shareBtn', 'onclick', openShare);
+  on('sb', 'onclick', e => { if(e.target.closest('[data-subs]')) openSubs(); });
+  on('xc', 'onclick', e => { if(e.target.closest('[data-xmark]')) markCross(); });
+  on('rqNew', 'onclick', () => openReq());
+  document.querySelectorAll('[data-rqcancel]').forEach(b => b.onclick = () => cancelReq(b.dataset.rqcancel));
+  document.querySelectorAll('[data-rqok]').forEach(b => b.onclick = () => decideReq(b.dataset.rqok, true));
+  document.querySelectorAll('[data-rqno]').forEach(b => b.onclick = () => decideReq(b.dataset.rqno, false));
   on('sl', 'onclick', e => { if(e.target.closest('[data-act="note"]')) openNote(); });
   on('sq', 'oninput', e => { S.q = e.target.value; $('#lw').innerHTML = listHtml(); wireList(); });
   const fl = $('#fl'); if(fl) fl.onclick = e => { const b = e.target.closest('[data-f]'); if(b){ S.f = b.dataset.f; refreshMark(); } };
